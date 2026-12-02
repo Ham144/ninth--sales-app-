@@ -25,7 +25,7 @@ function readJson(fileName, fallback) {
   for (const dir of dataDirs) {
     try {
       return JSON.parse(fs.readFileSync(path.join(dir, fileName), "utf8"));
-    } catch {
+    } catch { 
       /* try next */
     }
   }

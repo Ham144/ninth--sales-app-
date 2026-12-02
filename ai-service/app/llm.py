@@ -128,11 +128,16 @@ async def complete_chat(
     body = {
         "model": model,
         "messages": messages,
+        "temperature": 0.2,
         "stream": True,
         "stream_options": {"include_usage": True},
     }
     if tools:
         body["tools"] = tools
+    # Token Plan / DashScope: thinking can leave content empty and burn tokens.
+    host = (settings.llm_base_url or "").lower()
+    if "dashscope" in host or "maas.aliyuncs" in host or "token-plan" in host:
+        body["enable_thinking"] = False
     state = {"content": "", "tool_calls": [], "usage": {}, "model": model, "mode": "unknown"}
     timeout = httpx.Timeout(timeout_ms / 1000)
     async with httpx.AsyncClient(timeout=timeout) as client:

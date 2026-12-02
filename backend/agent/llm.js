@@ -225,10 +225,30 @@ function llmHeaders(apiKey, appUrl) {
   return headers;
 }
 
+function isAlibabaCompatible(baseUrl) {
+  return /dashscope|maas\.aliyuncs|token-plan/i.test(String(baseUrl || ""));
+}
+
+function chatBody({ model, messages, tools, stream = false, baseUrl = "" }) {
+  const body = {
+    model,
+    messages,
+    temperature: 0.2,
+  };
+  if (stream) {
+    body.stream = true;
+    body.stream_options = { include_usage: true };
+  }
+  if (tools?.length) body.tools = tools;
+  // Token Plan / DashScope: thinking mode can leave content empty and burn tokens.
+  if (isAlibabaCompatible(baseUrl)) body.enable_thinking = false;
+  return body;
+}
+
 function completionFromJson(data, model) {
   const message = data?.choices?.[0]?.message || {};
   return {
-    content: message.content || "",
+    content: message.content || message.reasoning_content || "",
     toolCalls: message.tool_calls || [],
     usage: data?.usage || {},
     model: data?.model || model,
@@ -318,12 +338,7 @@ async function completeChatJson({
   const response = await fetchImpl(`${baseUrl}/chat/completions`, {
     method: "POST",
     headers: llmHeaders(apiKey, appUrl),
-    body: JSON.stringify({
-      model,
-      messages,
-      temperature: 0.2,
-      tools: tools?.length ? tools : undefined,
-    }),
+    body: JSON.stringify(chatBody({ model, messages, tools, baseUrl })),
     signal: AbortSignal.timeout(timeoutMs),
   });
   const data = await response.json().catch(() => ({}));
@@ -345,13 +360,7 @@ export async function streamChat({
   const response = await fetchImpl(`${baseUrl}/chat/completions`, {
     method: "POST",
     headers: llmHeaders(apiKey, appUrl),
-    body: JSON.stringify({
-      model,
-      messages,
-      temperature: 0.2,
-      stream: true,
-      tools: tools?.length ? tools : undefined,
-    }),
+    body: JSON.stringify(chatBody({ model, messages, tools, stream: true, baseUrl })),
     signal: AbortSignal.timeout(timeoutMs),
   });
   const type = String(response.headers.get("content-type") || "");

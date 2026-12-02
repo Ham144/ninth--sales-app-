@@ -982,7 +982,7 @@ function updateKeysFor(app) {
 }
 
 function knowledgePayload(result, q) {
-  const mode = result?.mode || "text";
+  const mode = result?.mode || "vector";
   return {
     query: q,
     mode,
@@ -994,10 +994,7 @@ function knowledgePayload(result, q) {
       score: Number(Number(doc.score || 0).toFixed(4)),
       text: String(doc.text || "").slice(0, 1200),
     })),
-    note:
-      mode === "text"
-        ? "Pencarian kata. Embedding korpus belum tersedia."
-        : "Cuplikan panduan dari retrieval semantik.",
+    note: "Cuplikan panduan dari retrieval semantik (embedding wajib).",
   };
 }
 
@@ -1279,20 +1276,36 @@ export const internalExecutors = {
   async search_knowledge(args) {
     const q = String(args.q || "").trim();
     if (q.length < 2) return { error: "q minimal 2 karakter" };
-    return knowledgePayload(await retrieveKnowledge({ q, top_k: TOP_K }), q);
+    try {
+      return knowledgePayload(await retrieveKnowledge({ q, top_k: TOP_K }), q);
+    } catch (error) {
+      return {
+        error: error.message || "RAG embedding gagal",
+        query: q,
+        message: "Knowledge semantik tidak tersedia sampai embedding dikonfigurasi dan index ulang.",
+      };
+    }
   },
 
   async search_public_knowledge(args) {
     const q = String(args.q || "").trim();
     if (q.length < 2) return { error: "q minimal 2 karakter" };
-    return knowledgePayload(
-      await retrieveKnowledge({
+    try {
+      return knowledgePayload(
+        await retrieveKnowledge({
+          q,
+          top_k: TOP_K,
+          visibility: publicKnowledgeFilter().visibility,
+        }),
         q,
-        top_k: TOP_K,
-        visibility: publicKnowledgeFilter().visibility,
-      }),
-      q,
-    );
+      );
+    } catch (error) {
+      return {
+        error: error.message || "RAG embedding gagal",
+        query: q,
+        message: "Knowledge semantik tidak tersedia sampai embedding dikonfigurasi dan index ulang.",
+      };
+    }
   },
 
   async propose_sales_order(args) {

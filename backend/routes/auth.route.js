@@ -271,15 +271,15 @@ router.post(
         httpOnly: true,
         secure: false,
         sameSite: "Lax",
-        maxAge: 30 * 24 * 60 * 60 * 1000,
+        maxAge: 7 * 24 * 60 * 60 * 1000,
       });
       userDB.refreshToken = refresh_token;
 
       res.cookie("access_token", access_token, {
         httpOnly: true,
         secure: false,
-        sameSite: "Lax",  
-        maxAge: 5 * 60 * 1000,
+        sameSite: "Lax",
+        maxAge: 7 * 24 * 60 * 60 * 1000,
       });
 
       await userDB.save();
@@ -465,14 +465,14 @@ router.post("/login/app", async (req, res) => {
     httpOnly: true,
     secure: false,
     sameSite: "Lax",
-    maxAge: 5 * 60 * 1000,
+    maxAge: 7 * 24 * 60 * 60 * 1000,
   });
 
   res.cookie("refresh_token", refreshToken, {
     httpOnly: true,
     secure: false,
     sameSite: "Lax",
-    maxAge: 30 * 24 * 60 * 60 * 1000,
+    maxAge: 7 * 24 * 60 * 60 * 1000,
   });
 
   userDB.refreshToken = refreshToken;
@@ -536,22 +536,22 @@ router.post("/refresh-token", async (req, res) => {
       httpOnly: true,
       secure: false,
       sameSite: "Lax",
-      maxAge: 1 * 60 * 1000, // 1 menit
+      maxAge: 7 * 24 * 60 * 60 * 1000,
     });
-
-    // Jangan update refresh token di database, biarkan tetap sama
-    // Refresh token akan expire sesuai JWT expiration time
-    // Hanya update access token saja
 
     return res.json({
       message: "Token berhasil diperbarui",
       access_token: accessToken,
     });
   } catch (err) {
-    console.log(err);
-    return res
-      .status(401)
-      .json({ message: "Session Anda telah habis, login ulang" });
+    const expired = err?.name === "TokenExpiredError" || /jwt expired/i.test(String(err?.message || ""));
+    res.clearCookie("access_token", { httpOnly: true, sameSite: "Lax", secure: false });
+    res.clearCookie("refresh_token", { httpOnly: true, sameSite: "Lax", secure: false });
+    if (!expired) console.warn("[auth] refresh-token gagal:", err.message);
+    return res.status(401).json({
+      message: "Session Anda telah habis, login ulang",
+      code: expired ? "refresh_expired" : "refresh_invalid",
+    });
   }
 });
 
@@ -1378,7 +1378,7 @@ router.post("/2fa/login-complete", async (req, res) => {
       httpOnly: true,
       secure: false,
       sameSite: "Lax",
-      maxAge: 5 * 60 * 1000,
+      maxAge: 7 * 24 * 60 * 60 * 1000,
     });
 
     user.refreshToken = refreshToken;
@@ -1471,7 +1471,7 @@ router.post("/whatsapp-otp/login-complete", async (req, res) => {
       httpOnly: true,
       secure: false,
       sameSite: "Lax",
-      maxAge: 5 * 60 * 1000,
+      maxAge: 7 * 24 * 60 * 60 * 1000,
     });
 
     user.refreshToken = refreshToken;

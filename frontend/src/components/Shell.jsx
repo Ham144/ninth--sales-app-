@@ -88,8 +88,8 @@ export default function Shell({ children, user, onLogout, chat = false }) {
         <button type="button" className="brand brand-btn" onClick={startNew}>
           <img src="/csi-logo.png" alt="" />
           <div>
-            <strong>AI Agent MIDCSI</strong>
-            <span>Copilot internal</span>
+            <strong>CaturBot</strong>
+            <span>GTM Agent CSI</span>
           </div>
         </button>
         <button type="button" className="new-chat" onClick={startNew}>
@@ -118,7 +118,7 @@ export default function Shell({ children, user, onLogout, chat = false }) {
             <p className="history-empty">Belum ada percakapan.</p>
           ) : null}
         </div>
-
+          
         <div className="rail-foot">
           <button
             type="button"

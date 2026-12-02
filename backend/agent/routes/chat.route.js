@@ -444,13 +444,23 @@ export function createAgentRouter(deps = {}) {
     } catch (error) {
       const code = error?.cause?.code || error?.code || "";
       console.error("agent chat:", code || error.status || "", error.message);
-      const unreachable = code === "EAI_AGAIN" || code === "ENOTFOUND" || code === "ECONNREFUSED" || error.message === "fetch failed";
+      const unreachable =
+        code === "EAI_AGAIN" ||
+        code === "ENOTFOUND" ||
+        code === "ECONNREFUSED" ||
+        error.message === "fetch failed";
       const status = error.status || 502;
-      const message = unreachable
-        ? "Server tidak bisa menghubungi model. Cek DNS atau LLM_BASE_URL."
-        : status === 400 || status === 409 || status === 503
-          ? error.message
-          : "Layanan sedang tidak bisa menjawab. Silakan coba lagi.";
+      let message = "Layanan sedang tidak bisa menjawab. Silakan coba lagi.";
+      if (code === "ECONNREFUSED") {
+        // Hub memanggil AI_SERVICE_URL dulu; biasanya ai-service di :7080 belum jalan.
+        message = "AI service tidak bisa dihubungi. Jalankan ai-service (port 7080) atau cek AI_SERVICE_URL.";
+      } else if (code === "EAI_AGAIN" || code === "ENOTFOUND") {
+        message = "DNS gagal menghubungi AI service / model. Cek AI_SERVICE_URL atau LLM_BASE_URL.";
+      } else if (unreachable) {
+        message = "Server tidak bisa menghubungi AI service atau model. Cek AI_SERVICE_URL dan LLM_BASE_URL.";
+      } else if (status === 400 || status === 409 || status === 503) {
+        message = error.message;
+      }
       if (stream) {
         writeSse(res, "error", { message });
         return res.end();

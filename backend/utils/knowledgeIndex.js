@@ -27,9 +27,10 @@ function chunksAllowed(docType) {
 
 export function embeddingConfig(env = process.env) {
   return {
-    baseUrl: String(env.EMBEDDING_BASE_URL || env.LLM_BASE_URL || "").replace(/\/$/, ""),
-    apiKey: env.EMBEDDING_API_KEY || env.LLM_API_KEY || "",
-    model: "openai/text-embedding-3-small",
+    // Jangan ikut LLM_*: Token Plan / chat key sering tidak punya /embeddings.
+    baseUrl: String(env.EMBEDDING_BASE_URL || "").replace(/\/$/, ""),
+    apiKey: String(env.EMBEDDING_API_KEY || ""),
+    model: String(env.EMBEDDING_MODEL),
   };
 }
 
@@ -249,26 +250,23 @@ export async function indexFields(doc, deps = {}) {
   if (!chunks.length) {
     return { chunks: [], hasEmbeddings: false, embeddingModel: null, contentHash: hash };
   }
-  try {
-    const vectors = await embedTexts(
-      chunks.map((chunk) => chunk.text),
-      deps,
-    );
-    if (vectors.length !== chunks.length || !vectors.every((vector) => vector?.length)) {
-      throw new Error("embedding kosong");
-    }
-    const indexed = {
-      chunks: chunks.map((chunk, index) => ({ ...chunk, embedding: vectors[index] })),
-      hasEmbeddings: true,
-      embeddingModel: embeddingConfig(deps.env).model,
-      contentHash: hash,
-    };
-    await syncVectorStore(doc, indexed, deps);
-    return indexed;
-  } catch (error) {
-    console.warn("[rag] embedding gagal:", error.message);
-    return { chunks, hasEmbeddings: false, embeddingModel: null };
+  const vectors = await embedTexts(
+    chunks.map((chunk) => chunk.text),
+    deps,
+  );
+  if (vectors.length !== chunks.length || !vectors.every((vector) => vector?.length)) {
+    const error = new Error("RAG embedding gagal: vektor kosong");
+    error.status = 503;
+    throw error;
   }
+  const indexed = {
+    chunks: chunks.map((chunk, index) => ({ ...chunk, embedding: vectors[index] })),
+    hasEmbeddings: true,
+    embeddingModel: embeddingConfig(deps.env).model,
+    contentHash: hash,
+  };
+  await syncVectorStore(doc, indexed, deps);
+  return indexed;
 }
 
 export function withoutEmbeddings(doc) {
@@ -436,12 +434,19 @@ export async function retrieveKnowledge({
 } = {}) {
   const query = String(q || "").trim();
   const cap = Math.min(Math.max(Number(top_k) || TOP_K, 1), 30);
-  let vector = null;
+  let vector;
   try {
     const [embedded] = await embedTexts([query], { fetchImpl, env });
     vector = embedded;
-  } catch {
-    vector = null;
+  } catch (error) {
+    const fail = new Error(`RAG embedding gagal: ${error.message}`);
+    fail.status = error.status || 503;
+    throw fail;
+  }
+  if (!vector?.length) {
+    const fail = new Error("RAG embedding gagal: vektor kosong");
+    fail.status = 503;
+    throw fail;
   }
 
   const pool = cap * Math.max(...Object.values(CHUNKS_PER_DOC)) * 2;
@@ -453,20 +458,19 @@ export async function retrieveKnowledge({
   }
 
   let vectorHits = [];
-  if (vector?.length) {
-    const store = resolveVectorStore({ fetchImpl, env, vectorStore, ...deps });
-    if (store) {
-      try {
-        vectorHits = await store.search({ vector, visibility, limit: pool });
-      } catch (error) {
-        console.warn("[rag] qdrant search gagal, fallback Mongo:", error.message);
-      }
-    }
-    if (!vectorHits.length) {
-      vectorHits = await mongoVectorHits(Model, vector, visibility, pool);
+  const store = resolveVectorStore({ fetchImpl, env, vectorStore, ...deps });
+  if (store) {
+    try {
+      vectorHits = await store.search({ vector, visibility, limit: pool });
+    } catch (error) {
+      console.warn("[rag] qdrant search gagal, fallback Mongo:", error.message);
     }
   }
+  if (!vectorHits.length) {
+    vectorHits = await mongoVectorHits(Model, vector, visibility, pool);
+  }
 
+  // Text hanya pelengkap hybrid setelah embedding sukses — bukan pengganti vector.
   let textHits = [];
   try {
     textHits = await textPassages(Model, query, visibility, cap);
@@ -488,7 +492,7 @@ export async function retrieveKnowledge({
     return { mode: "hybrid", data: reciprocalRankMerge([vectorHits, textHits], cap) };
   }
   if (vectorHits.length) return { mode: "vector", data: collapseByDoc(vectorHits, cap) };
-  return { mode: "text", data: collapseByDoc(textHits, cap) };
+  return { mode: "vector", data: [] };
 }
 
 let reindexPromise = null;
@@ -516,13 +520,14 @@ export async function reindexKnowledge(deps = {}) {
       skipped += 1;
       continue;
     }
-    const indexed = await indexFields(doc, deps);
-    if (!indexed.hasEmbeddings) {
+    try {
+      const indexed = await indexFields(doc, deps);
+      await Model.updateOne({ _id: doc._id }, { $set: indexed });
+      updated += 1;
+    } catch (error) {
       failed += 1;
-      continue;
+      console.warn(`[rag] index gagal ${doc.slug || doc._id}:`, error.message);
     }
-    await Model.updateOne({ _id: doc._id }, { $set: indexed });
-    updated += 1;
   }
   if (updated || failed) {
     console.log(`[rag] embedded ${updated} docs, skipped ${skipped}, failed ${failed}`);

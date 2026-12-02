@@ -18,10 +18,11 @@ ASSET_CODE_RE = re.compile(r"\bE0\d{3,}\b", re.I)
 
 
 def _embed(settings: Settings, text: str) -> list[float]:
-    base = (settings.embedding_base_url or settings.llm_base_url).rstrip("/")
-    key = settings.embedding_api_key or settings.llm_api_key
-    if not key:
-        raise RuntimeError("embedding API key kosong")
+    base = (settings.embedding_base_url or "").rstrip("/")
+    key = settings.embedding_api_key or ""
+    if not base or not key:
+        raise RuntimeError("embedding belum dikonfigurasi (EMBEDDING_BASE_URL / EMBEDDING_API_KEY)")
+        
     response = httpx.post(
         f"{base}/embeddings",
         headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"},
@@ -130,32 +131,22 @@ def retrieve(settings: Settings, q: str, top_k: int = 5, visibility: str | None 
     except Exception:
         exact_hits = []
 
+    vector = _embed(settings, q)
     vector_hits: list[dict] = []
-    try:
-        vector = _embed(settings, q)
-        query_filter = None
-        if visibility:
-            query_filter = qmodels.Filter(
-                must=[qmodels.FieldCondition(key="visibility", match=qmodels.MatchValue(value=visibility))]
-            )
-        result = client.query_points(
-            collection_name=settings.qdrant_collection,
-            query=vector,
-            query_filter=query_filter,
-            limit=max(top_k * 12, 24),
-            with_payload=True,
+    query_filter = None
+    if visibility:
+        query_filter = qmodels.Filter(
+            must=[qmodels.FieldCondition(key="visibility", match=qmodels.MatchValue(value=visibility))]
         )
-        for point in result.points:
-            vector_hits.append(_payload_hit(point.payload or {}, float(point.score or 0)))
-    except Exception:
-        if not exact_hits:
-            return RetrieveResponse(
-                query=q,
-                mode="empty",
-                data=[],
-                note="Retrieval gagal.",
-                latency_ms=int((time.perf_counter() - started) * 1000),
-            )
+    result = client.query_points(
+        collection_name=settings.qdrant_collection,
+        query=vector,
+        query_filter=query_filter,
+        limit=max(top_k * 12, 24),
+        with_payload=True,
+    )
+    for point in result.points:
+        vector_hits.append(_payload_hit(point.payload or {}, float(point.score or 0)))
 
     # Exact rows first so collapse keeps them despite weak embedding scores.
     collapsed = _collapse([*exact_hits, *vector_hits], top_k)

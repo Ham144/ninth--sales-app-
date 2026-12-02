@@ -79,16 +79,17 @@ test("cosine mengurutkan vektor yang searah lebih tinggi", () => {
 
 test("indexFields menyimpan vektor dan contentHash bila endpoint embedding menjawab", async () => {
   const doc = { title: "Cek stok", summary: "", content: "Buka lokasi lalu baca angka." };
+  const env = { EMBEDDING_BASE_URL: "https://embed.test/v1", EMBEDDING_API_KEY: "k", EMBEDDING_MODEL: "m" };
   const indexed = await indexFields(doc, {
-    env: { EMBEDDING_BASE_URL: "https://embed.test/v1", EMBEDDING_API_KEY: "k", EMBEDDING_MODEL: "m" },
+    env,
     fetchImpl: async () =>
       new Response(JSON.stringify({ data: [{ index: 0, embedding: [1, 0] }] }), { status: 200 }),
   });
   assert.equal(indexed.hasEmbeddings, true);
   assert.deepEqual(indexed.chunks[0].embedding, [1, 0]);
-  assert.equal(indexed.embeddingModel, "openai/text-embedding-3-small");
+  assert.equal(indexed.embeddingModel, "m");
   assert.equal(indexed.contentHash, docHash(doc));
-  assert.equal(needsReindex({ ...doc, ...indexed }), false);
+  assert.equal(needsReindex({ ...doc, ...indexed }, env), false);
 });
 
 test("indexFields dan retrieve memakai vectorStore bila di-inject", async () => {
@@ -124,7 +125,7 @@ test("indexFields dan retrieve memakai vectorStore bila di-inject", async () => 
   assert.equal(found.data[0].slug, "howto-stok");
 });
 
-test("retrieveKnowledge memakai vektor, lalu teks bila embedding gagal", async () => {
+test("retrieveKnowledge memakai vektor/hybrid; embedding gagal dilempar", async () => {
   const stored = [
     {
       _id: "1",
@@ -157,13 +158,16 @@ test("retrieveKnowledge memakai vektor, lalu teks bila embedding gagal", async (
   });
   assert.equal(hybrid.mode, "hybrid");
 
-  const text = await retrieveKnowledge({
-    q: "stok",
-    Model,
-    fetchImpl: async () => new Response("{}", { status: 503 }),
-    env: { EMBEDDING_BASE_URL: "https://embed.test/v1", EMBEDDING_API_KEY: "k" },
-  });
-  assert.equal(text.mode, "text");
+  await assert.rejects(
+    () =>
+      retrieveKnowledge({
+        q: "stok",
+        Model,
+        fetchImpl: async () => new Response("{}", { status: 503 }),
+        env: { EMBEDDING_BASE_URL: "https://embed.test/v1", EMBEDDING_API_KEY: "k" },
+      }),
+    /RAG embedding gagal/,
+  );
 });
 
 test("reciprocalRankMerge menaikkan item yang muncul di kedua daftar", () => {

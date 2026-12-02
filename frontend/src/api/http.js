@@ -16,7 +16,8 @@ export function isAuthFailure(status, message) {
     text.includes("session anda telah habis") ||
     text.includes("no refresh token") ||
     text.includes("session server tidak cocok") ||
-    text.includes("token tidak ditemukan")
+    text.includes("token tidak ditemukan") ||
+    text.includes("refresh failed")
   );
 }
 
