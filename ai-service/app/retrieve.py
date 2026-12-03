@@ -18,11 +18,11 @@ ASSET_CODE_RE = re.compile(r"\bE0\d{3,}\b", re.I)
 
 
 def _embed(settings: Settings, text: str) -> list[float]:
-    base = (settings.embedding_base_url or "").rstrip("/")
-    key = settings.embedding_api_key or ""
+    # Kosong = ikut LLM_* (satu host/key untuk chat + embedding).
+    base = (settings.embedding_base_url or settings.llm_base_url or "").rstrip("/")
+    key = settings.embedding_api_key or settings.llm_api_key or ""
     if not base or not key:
-        raise RuntimeError("embedding belum dikonfigurasi (EMBEDDING_BASE_URL / EMBEDDING_API_KEY)")
-        
+        raise RuntimeError("embedding belum dikonfigurasi")
     response = httpx.post(
         f"{base}/embeddings",
         headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"},

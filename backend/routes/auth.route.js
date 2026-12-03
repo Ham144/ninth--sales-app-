@@ -834,7 +834,6 @@ router.get(
   asyncHandler(async (req, res) => {
     try {
       const { username } = req.query;
-      console.log(username);
       const query = username
         ? {
             username: {

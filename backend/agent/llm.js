@@ -83,7 +83,7 @@ export function resolveLlm(tenant, env = process.env, mode = "pas") {
       (selectedMode === "hemat" && (hemat.baseUrl || env.LLM_HEMAT_BASE_URL)) ||
       tenant?.llm?.baseUrl ||
       env.LLM_BASE_URL ||
-      "https://openrouter.ai/api/v1",
+      "",
   ).replace(/\/$/, "");
   const apiKey =
     (selectedMode === "kuat" && (precise.apiKey || env.LLM_PRECISE_API_KEY)) ||
@@ -96,7 +96,7 @@ export function resolveLlm(tenant, env = process.env, mode = "pas") {
     (selectedMode === "hemat" && (hemat.model || env.LLM_HEMAT_MODEL)) ||
     tenant?.llm?.model ||
     env.LLM_MODEL ||
-    "deepseek/deepseek-v3.2";
+    "qwen3.7-plus";
   const fallbackModel =
     (selectedMode === "kuat" && (precise.fallbackModel || env.LLM_PRECISE_FALLBACK_MODEL)) ||
     (selectedMode === "hemat" && (hemat.fallbackModel || env.LLM_HEMAT_FALLBACK_MODEL)) ||

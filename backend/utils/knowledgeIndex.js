@@ -27,10 +27,10 @@ function chunksAllowed(docType) {
 
 export function embeddingConfig(env = process.env) {
   return {
-    // Jangan ikut LLM_*: Token Plan / chat key sering tidak punya /embeddings.
-    baseUrl: String(env.EMBEDDING_BASE_URL || "").replace(/\/$/, ""),
-    apiKey: String(env.EMBEDDING_API_KEY || ""),
-    model: String(env.EMBEDDING_MODEL),
+    // Kosong = ikut LLM_* (host/key yang sama). Isi EMBEDDING_* hanya jika beda provider.
+    baseUrl: String(env.EMBEDDING_BASE_URL || env.LLM_BASE_URL || "").replace(/\/$/, ""),
+    apiKey: String(env.EMBEDDING_API_KEY || env.LLM_API_KEY || ""),
+    model: String(env.EMBEDDING_MODEL || "text-embedding-v3"),
   };
 }
 
