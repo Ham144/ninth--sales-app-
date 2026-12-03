@@ -9,12 +9,35 @@ import httpx
 from app.config import Settings
 
 
-def resolve_model(settings: Settings, mode: str) -> tuple[str, str]:
+def _text(value: str | None) -> str:
+    return str(value or "").strip()
+
+
+def resolve_model(settings: Settings, mode: str, llm: Any = None) -> tuple[str, str]:
     if mode == "hemat" and settings.llm_hemat_model:
-        return settings.llm_hemat_model, settings.llm_fallback_model
-    if mode == "kuat" and settings.llm_precise_model:
-        return settings.llm_precise_model, settings.llm_fallback_model
-    return settings.llm_model, settings.llm_fallback_model
+        model, fallback = settings.llm_hemat_model, settings.llm_fallback_model
+    elif mode == "kuat" and settings.llm_precise_model:
+        model, fallback = settings.llm_precise_model, settings.llm_fallback_model
+    else:
+        model, fallback = settings.llm_model, settings.llm_fallback_model
+    if llm is None:
+        return model, fallback
+    ov_model = _text(getattr(llm, "model", None) if not isinstance(llm, dict) else llm.get("model"))
+    ov_fallback = _text(
+        getattr(llm, "fallback_model", None) if not isinstance(llm, dict) else llm.get("fallback_model") or llm.get("fallbackModel")
+    )
+    return ov_model or model, ov_fallback or fallback
+
+
+def resolve_endpoint(settings: Settings, llm: Any = None) -> tuple[str, str]:
+    base = _text(settings.llm_base_url)
+    key = _text(settings.llm_api_key)
+    if llm is not None:
+        ov_base = _text(getattr(llm, "base_url", None) if not isinstance(llm, dict) else llm.get("base_url") or llm.get("baseUrl"))
+        ov_key = _text(getattr(llm, "api_key", None) if not isinstance(llm, dict) else llm.get("api_key") or llm.get("apiKey"))
+        base = ov_base or base
+        key = ov_key or key
+    return base.rstrip("/"), key
 
 
 def openai_tools(tools: list[Any]) -> list[dict]:
@@ -115,12 +138,16 @@ async def complete_chat(
     model: str,
     timeout_ms: int = 30000,
     on_token: Callable[[str], Awaitable[None] | None] | None = None,
+    llm: Any = None,
 ) -> dict:
-    if not settings.llm_api_key:
+    base_url, api_key = resolve_endpoint(settings, llm)
+    if not api_key:
         raise RuntimeError("LLM_API_KEY kosong")
-    url = f"{settings.llm_base_url.rstrip('/')}/chat/completions"
+    if not base_url:
+        raise RuntimeError("LLM_BASE_URL kosong")
+    url = f"{base_url}/chat/completions"
     headers = {
-        "Authorization": f"Bearer {settings.llm_api_key}",
+        "Authorization": f"Bearer {api_key}",
         "Content-Type": "application/json",
     }
     if settings.app_url:
@@ -134,8 +161,7 @@ async def complete_chat(
     }
     if tools:
         body["tools"] = tools
-    # Token Plan / DashScope: thinking can leave content empty and burn tokens.
-    host = (settings.llm_base_url or "").lower()
+    host = base_url.lower()
     if "dashscope" in host or "maas.aliyuncs" in host or "token-plan" in host:
         body["enable_thinking"] = False
     state = {"content": "", "tool_calls": [], "usage": {}, "model": model, "mode": "unknown"}

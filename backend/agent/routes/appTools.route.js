@@ -1,5 +1,5 @@
 import { Router } from "express";
-import { MIDCSI_TOOLS, REQUEST_HUMAN, activeTools, executeTool } from "../tools.js";
+import { PUBLIC_VISITOR_TOOLS, MIDCSI_TOOLS, REQUEST_HUMAN, activeTools, executeTool } from "../tools.js";
 import AgentTenant, { MIDCSI_TENANT_DEFAULT } from "../models/AgentTenant.model.js";
 
 const MIDCSI_IDS = new Set(["midcsi", "midcsi-so"]);
@@ -45,11 +45,25 @@ export function createAppToolsRouter(deps = {}) {
     try {
       const tenant = await getTenant();
       const customerId = req.body?.customerId || req.body?.customer_id || undefined;
+      const visibility = String(req.headers["x-agent-visibility"] || req.body?.visibility || "");
+      const allowedHeader = req.headers["x-agent-allowed-tools"];
+      const allowlist = Array.isArray(req.body?.allowedTools)
+        ? req.body.allowedTools
+        : allowedHeader
+          ? String(allowedHeader)
+              .split(",")
+              .map((item) => item.trim())
+              .filter(Boolean)
+          : null;
+      const scoped =
+        visibility === "public" ? { ...tenant, tools: PUBLIC_VISITOR_TOOLS, audience: "public" } : tenant;
       const args = req.body?.args && typeof req.body.args === "object" ? req.body.args : req.body || {};
       const clean = { ...args };
       delete clean.customerId;
       delete clean.customer_id;
-      const tool = activeTools(tenant, customerId).find((item) => item.name === name);
+      delete clean.visibility;
+      delete clean.allowedTools;
+      const tool = activeTools(scoped, customerId, allowlist).find((item) => item.name === name);
       if (!tool) {
         return res.status(404).json({ payload: { error: "Tool tidak dikenal", name } });
       }

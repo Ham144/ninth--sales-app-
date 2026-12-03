@@ -120,12 +120,15 @@ function greet(name) {
   return name ? `${hello}, ${name}` : hello;
 }
 
-function AppGlyph({ app, compact = false }) {
+function AppGlyph({ app }) {
   const letter = (app.title || "?").slice(0, 1).toUpperCase();
+  const box = "h-9 w-9 shrink-0 rounded-xl border border-leaf/15 bg-white object-cover";
   if (app.iconUrl) {
-    return <img className={compact ? "app-icon preview" : "app-icon"} src={app.iconUrl} alt="" />;
+    return <img className={box} src={app.iconUrl} alt="" />;
   }
-  return <span className={`app-icon placeholder${compact ? " preview" : ""}`}>{letter}</span>;
+  return (
+    <span className={`${box} grid place-items-center font-display text-sm text-leaf-deep`}>{letter}</span>
+  );
 }
 
 export default function PlaygroundPage() {
@@ -144,7 +147,6 @@ export default function PlaygroundPage() {
   const [modelMode, setModelMode] = useState("pas");
   const [modelModes, setModelModes] = useState([]);
   const [canSelectModel, setCanSelectModel] = useState(false);
-  const scroller = useRef(null);
   const abortRef = useRef(null);
   const ignoreNext = useRef(false);
   const turnRef = useRef(0);
@@ -227,11 +229,6 @@ export default function PlaygroundPage() {
       cancel = true;
     };
   }, [activeId, nonce]);
-
-  useEffect(() => {
-    const el = scroller.current;
-    if (el) el.scrollTop = el.scrollHeight;
-  }, [messages, toolsUsed, busy]);
 
   const sendText = async (raw) => {
     const message = String(raw || "").trim();
@@ -384,50 +381,67 @@ export default function PlaygroundPage() {
   const openApp = (url) => window.open(url, "_blank", "noopener,noreferrer");
 
   return (
-    <div className={`chat-app${empty ? " is-empty" : ""}`}>
+    <div className="flex h-full min-h-0 w-full min-w-0 flex-col">
       {!empty && apps.length > 0 && (
-        <div className="app-rail" aria-label="Aplikasi">
+        <div className="flex shrink-0 gap-2 overflow-x-auto border-b border-leaf/10 bg-white/70 px-4 py-2" aria-label="Aplikasi">
           {apps.map((app) => (
-            <button key={app.id} type="button" className="app-chip" title={app.description || app.title} onClick={() => openApp(app.url)}>
-              <AppGlyph app={app} compact />
+            <button
+              key={app.id}
+              type="button"
+              title={app.description || app.title}
+              className="inline-flex shrink-0 items-center gap-2 rounded-full border border-leaf/15 bg-white px-2.5 py-1 text-sm text-ink"
+              onClick={() => openApp(app.url)}
+            >
+              <AppGlyph app={app} />
               <span>{app.title}</span>
             </button>
           ))}
         </div>
       )}
-      <div className={`thread${empty ? "" : " live"}`} ref={scroller}>
+      <div className={`min-h-0 flex-1 overflow-y-auto${empty ? "" : " thread live"}`}>
         {empty ? (
-          <div className="welcome">
-            <div className="welcome-hero">
-              <img className="welcome-mark" src="/csi-logo.png" alt="" />
-              <p className="eyebrow">Copilot internal</p>
-              <h1>{greet(name)}</h1>
-              <p className="welcome-lead">
-                Stok per lokasi, harga Web, customer toko, piutang, dan order terakhir.
-              </p>
-              <div className="capability-row">
-                <span>Stok lokasi</span>
-                <span>Harga Web</span>
-                <span>Piutang</span>
-                <span>Sales order</span>
-                <span>Aplikasi internal</span>
-              </div>
+          <div className="mx-auto flex w-full max-w-2xl flex-col px-6 py-10">
+            <p className="m-0 text-xs font-bold tracking-[0.14em] text-leaf uppercase">
+              Copilot internal
+            </p>
+            <h1 className="mt-2 font-display text-3xl leading-tight text-ink">{greet(name)}</h1>
+            <p className="mt-2 text-sm text-ink-soft">
+              Stok per lokasi, harga Web, customer toko, piutang, dan order terakhir.
+            </p>
+            <div className="mt-5 flex flex-wrap gap-2">
+              {PROMPTS.slice(0, 6).map((prompt) => (
+                <button
+                  key={prompt}
+                  type="button"
+                  className="rounded-full border border-leaf/15 bg-white px-3 py-1.5 text-left text-sm text-ink hover:border-leaf/40"
+                  onClick={() => sendText(prompt)}
+                >
+                  {prompt}
+                </button>
+              ))}
             </div>
             {apps.length > 0 && (
-              <div className="welcome-block">
-                <h2>Aplikasi</h2>
-                <div className="app-list">
-                  {apps.map((app) => (
+              <div className="mt-8">
+                <div className="mb-2 flex items-baseline justify-between gap-3">
+                  <h2 className="m-0 font-sans text-xs font-bold tracking-wide text-ink-soft uppercase">
+                    Aplikasi
+                  </h2>
+                  <button type="button" className="text-sm text-leaf-deep" onClick={() => navigate("/apps")}>
+                    Semua
+                  </button>
+                </div>
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                  {apps.slice(0, 8).map((app) => (
                     <button
                       key={app.id}
                       type="button"
-                      className="app-line"
+                      className="flex min-w-0 items-center gap-3 rounded-xl border border-leaf/15 bg-white px-3 py-2 text-left hover:border-leaf/35"
                       onClick={() => openApp(app.url)}
                     >
-                      <AppGlyph app={app} compact />
-                      <span className="app-line-copy">
-                        <strong>{app.title}</strong>
-                        <span>{app.description || ""}</span>
+                      <AppGlyph app={app} />
+                      <span className="min-w-0">
+                        <strong className="block truncate text-sm font-semibold">{app.title}</strong>
+                        <span className="block truncate text-xs text-ink-soft">{app.description || ""}</span>
                       </span>
                     </button>
                   ))}
@@ -461,13 +475,6 @@ export default function PlaygroundPage() {
                 </div>
               </div>
             )} */}
-            <div className="prompt-row">
-              {PROMPTS.map((prompt) => (
-                <button key={prompt} type="button" className="prompt-chip" onClick={() => sendText(prompt)}>
-                  {prompt}
-                </button>
-              ))}
-            </div>
           </div>
         ) : (
           <>
@@ -484,7 +491,11 @@ export default function PlaygroundPage() {
               return (
                 <div key={`${item.role}-${index}`}>
                   <div className={`turn ${item.role}`}>
-                    {item.role === "assistant" ? <img className="turn-mark" src="/csi-logo.png" alt="" /> : null}
+                    {item.role === "assistant" ? (
+                      <span className="mt-0.5 grid h-7 w-7 shrink-0 place-items-center rounded-full bg-leaf text-[11px] font-bold text-white" aria-hidden="true">
+                        C
+                      </span>
+                    ) : null}
                     <div
                       className={`chat-bubble ${item.role}${item.pending ? " pending" : ""}${
                         item.role === "assistant" && pinned && presentReply(item.content) === pinned ? " pinned" : ""
@@ -504,7 +515,20 @@ export default function PlaygroundPage() {
                               ? renderReply(presentReply(item.content))
                               : null}
                           {item.action?.kind === "sales_order_draft" ? (
-                            <SalesOrderDraft action={item.action} disabled={busy} />
+                            <SalesOrderDraft
+                              action={item.action}
+                              disabled={busy}
+                              onOutcome={(result) => {
+                                if (result?.ok) return;
+                                setMessages((rows) => [
+                                  ...rows,
+                                  {
+                                    role: "assistant",
+                                    content: result.message || "Sales order tidak terkirim. Hubungi tim terkait.",
+                                  },
+                                ]);
+                              }}
+                            />
                           ) : null}
                         </>
                       ) : (
@@ -556,22 +580,30 @@ export default function PlaygroundPage() {
           </>
         )}
       </div>
-      <div className="composer-dock">
-        {error ? <div className="alert error">{error}</div> : null}
+      <div className="shrink-0 border-t border-leaf/10 bg-paper/90 px-4 py-3">
+        {error ? (
+          <div className="mx-auto mb-2 max-w-2xl rounded-lg border border-accent/30 bg-white px-3 py-2 text-sm text-accent">
+            {error}
+          </div>
+        ) : null}
         {user ? (
-          <form className="composer" onSubmit={onSubmit}>
+          <form
+            className="mx-auto flex max-w-2xl flex-col gap-2 rounded-2xl border border-leaf/20 bg-white px-4 py-3 shadow-md"
+            onSubmit={onSubmit}
+          >
             {pinned ? (
-              <div className="context-chip">
-                <span>{plainPreview(pinned)}</span>
-                <button type="button" onClick={() => setPinned("")} aria-label="Lepas tanda">
+              <div className="flex items-center justify-between gap-2 rounded-lg bg-paper px-2 py-1 text-xs text-ink-soft">
+                <span className="truncate">{plainPreview(pinned)}</span>
+                <button type="button" className="px-1" onClick={() => setPinned("")} aria-label="Lepas tanda">
                   ×
                 </button>
               </div>
             ) : null}
             {canSelectModel ? (
-              <label className="model-mode">
+              <label className="flex flex-wrap items-center gap-2 text-xs text-ink-soft">
                 <span>Mode</span>
                 <select
+                  className="rounded-md border border-leaf/20 bg-white px-2 py-1 text-sm text-ink"
                   value={modelMode}
                   disabled={busy}
                   title={modelModes.find((mode) => mode.id === modelMode)?.description || ""}
@@ -588,15 +620,15 @@ export default function PlaygroundPage() {
                     </option>
                   ))}
                 </select>
-                <em>{modelModes.find((mode) => mode.id === modelMode)?.description || ""}</em>
               </label>
             ) : null}
-            <div className="composer-row">
+            <div className="flex items-end gap-2">
               <textarea
                 ref={box}
                 rows={1}
                 value={input}
                 placeholder="Tanya stok, harga Web, piutang, atau order"
+                className="max-h-40 min-h-11 flex-1 resize-none border-0 bg-transparent py-2 text-sm text-ink outline-none"
                 onChange={(event) => {
                   setInput(event.target.value);
                   event.target.style.height = "auto";
@@ -610,11 +642,21 @@ export default function PlaygroundPage() {
                 }}
               />
               {busy ? (
-                <button className="send stop" type="button" onClick={() => abortRef.current?.abort()} aria-label="Berhenti">
-                  <span />
+                <button
+                  className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-accent text-white"
+                  type="button"
+                  onClick={() => abortRef.current?.abort()}
+                  aria-label="Berhenti"
+                >
+                  <span className="block h-3 w-3 rounded-sm bg-white" />
                 </button>
               ) : (
-                <button className="send" type="submit" disabled={!input.trim()} aria-label="Kirim">
+                <button
+                  className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-leaf text-white disabled:opacity-40"
+                  type="submit"
+                  disabled={!input.trim()}
+                  aria-label="Kirim"
+                >
                   <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
                     <path
                       d="M8 12.8V3.2M4 7.1 8 3.2l4 3.9"
@@ -630,7 +672,11 @@ export default function PlaygroundPage() {
             </div>
           </form>
         ) : (
-          <button className="btn composer-login" type="button" onClick={() => navigate("/login")}>
+          <button
+            className="mx-auto block rounded-xl bg-leaf px-4 py-2.5 text-sm font-medium text-paper"
+            type="button"
+            onClick={() => navigate("/login")}
+          >
             Masuk untuk bertanya
           </button>
         )}

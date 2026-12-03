@@ -10,12 +10,12 @@ import ConfigPage from "./pages/ConfigPage";
 import LoginPage from "./pages/LoginPage";
 import PlaygroundPage from "./pages/PlaygroundPage";
 import AgentConfigPage from "./pages/AgentConfigPage";
-import AgentDocsPage from "./pages/AgentDocsPage";
 import { authApi } from "./api/authApi";
 import { useAuthStore } from "./store/authStore";
 
 function RequireAuth({ user, children }) {
   if (user) return children;
+  
   return (
     <div className="panel">
       <h2>Perlu masuk hub</h2>
@@ -59,7 +59,6 @@ function RouteView({ path, user }) {
   if (path === "/" || path === "/agent" || path.startsWith("/playground")) {
     return <PlaygroundPage />;
   }
-  if (path.startsWith("/agent-docs")) return <AgentDocsPage />;
   return <PlaygroundPage />;
 }
 

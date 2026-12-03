@@ -1405,13 +1405,15 @@ export function parseArgs(raw) {
   }
 }
 
-export function activeTools(tenant, customerId) {
+export function activeTools(tenant, customerId, allowlist) {
   const configured = (Array.isArray(tenant?.tools) ? tenant.tools : MIDCSI_TOOLS).filter(
     (tool) => tool.name !== "request_human",
   );
+  const allowed = Array.isArray(allowlist) ? new Set(allowlist) : null;
   return [REQUEST_HUMAN, ...configured].filter((tool) => {
     if (tool.enabled === false) return false;
     if (tool.tier === "authenticated" && !customerId) return false;
+    if (allowed && tool.name !== "request_human" && !allowed.has(tool.name)) return false;
     return true;
   });
 }

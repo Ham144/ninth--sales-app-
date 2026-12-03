@@ -64,7 +64,7 @@ export default function LoginPage() {
     <div className="login-page">
       <div className="login-card">
         <div className="login-brand">
-          <img src="/csi-logo.png" alt="CSI" />
+          <img src="/csi-logo.png" alt="CSI WORK" />
           <div>
             <strong>CSI System Hub</strong>
             <span>Masuk dengan akun LDAP</span>

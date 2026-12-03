@@ -153,7 +153,7 @@ export async function seedHubKnowledgeIfEmpty() {
       docType: "howto",
       $or: [{ visibility: { $exists: false } }, { visibility: null }],
     },
-    { $set: { visibility: "public" } },
+    { $set: { visibility: "internal" } },
   );
   const technicalVisibility = await HubKnowledgeDoc.updateMany(
     {

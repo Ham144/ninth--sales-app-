@@ -154,108 +154,85 @@ export default function AppsPage() {
   };
 
   return (
-    <div>
-      <header className="page-head blog-head">
+    <div className="mx-auto max-w-4xl">
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1>Aplikasi</h1>
-          <p>
-            Satu klik membuka tab baru. Kalau belum login di app itu, login di
-            sana. {canEdit ? "IT dapat mengelola daftar." : ""}
-          </p>
+          <h1 className="text-xl font-semibold tracking-tight text-ink">Aplikasi</h1>
+          <p className="text-sm text-ink-soft">Buka di tab baru. Login dilakukan di aplikasi itu.</p>
         </div>
-        {canEdit && (
-          <button className="btn" type="button" onClick={openNew}>
-            Tambah aplikasi
-          </button>
-        )}
-      </header>
-
-      {error && <div className="alert error">{error}</div>}
-      {okMsg && <div className="alert ok">{okMsg}</div>}
-
-      <section className="panel" style={{ marginBottom: "1rem" }}>
-        <div className="field" style={{ marginBottom: 0 }}>
-          <label>Cari aplikasi</label>
+        <div className="flex flex-wrap items-center gap-2">
           <input
+            className="h-9 w-56 rounded-lg border border-black/10 bg-white px-3 text-sm outline-none focus:border-leaf"
             value={q}
             onChange={(e) => setQ(e.target.value)}
-            placeholder="invoice, s-bit, antrian..."
+            placeholder="Cari aplikasi"
+            aria-label="Cari aplikasi"
           />
+          {canEdit && (
+            <button className="h-9 rounded-lg bg-leaf px-3 text-sm font-medium text-white" type="button" onClick={openNew}>
+              Tambah
+            </button>
+          )}
         </div>
-      </section>
+      </div>
+
+      {error && <p className="mb-3 text-sm text-accent">{error}</p>}
+      {okMsg && <p className="mb-3 text-sm text-leaf-deep">{okMsg}</p>}
 
       {loading ? (
-        <div className="panel">Memuat…</div>
+        <p className="text-sm text-ink-soft">Memuat…</p>
       ) : (
-        <div className="grid-apps">
-          {list.map((app) => (
-            <article
-              key={app.id}
-              className={`app-card${app.active === false ? " inactive" : ""}`}
-            >
-              <div className="app-card-hero">
+        <ul className="overflow-hidden rounded-xl border border-black/8 bg-white">
+          {list.map((app) => {
+            const letter = (app.title || "?").slice(0, 1).toUpperCase();
+            return (
+              <li
+                key={app.id}
+                className={`flex items-center gap-3 border-b border-black/6 px-3 py-2.5 last:border-0 ${app.active === false ? "opacity-50" : ""}`}
+              >
                 {app.iconUrl ? (
-                  <img
-                    className="app-icon lg"
-                    src={app.iconUrl}
-                    alt=""
-                    loading="lazy"
-                  />
+                  <img className="h-9 w-9 shrink-0 rounded-lg object-cover" src={app.iconUrl} alt="" />
                 ) : (
-                  <div className="app-icon lg placeholder" aria-hidden>
-                    {(app.title || "?").slice(0, 1).toUpperCase()}
-                  </div>
+                  <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-paper text-sm font-semibold text-leaf-deep">
+                    {letter}
+                  </span>
                 )}
-                <div className="app-card-title">
-                  <h3>{app.title}</h3>
-                  {app.description ? (
-                    <p className="app-desc">{app.description}</p>
-                  ) : null}
-                  {app.active === false && (
-                    <span className="chip">nonaktif</span>
-                  )}
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-sm font-medium text-ink">
+                    {app.title}
+                    {app.active === false ? <span className="ml-2 text-xs font-normal text-ink-soft">nonaktif</span> : null}
+                  </p>
+                  <p className="truncate text-xs text-ink-soft">{app.description || app.url}</p>
                 </div>
-              </div>
-              <div className="actions app-card-actions">
-                <button className="btn" onClick={() => openApp(app.url)}>
-                  Buka
-                </button>
-                <span className="app-hint">
-                  {app.authRequired !== false
-                    ? "Tab baru · login di app jika perlu"
-                    : "Tab baru · tanpa login"}
-                </span>
                 <button
-                  className="btn ghost"
                   type="button"
-                  onClick={() =>
-                    navigate(`/docs?app=${encodeURIComponent(app.id)}`)
-                  }
+                  className="shrink-0 text-xs font-medium text-ink-soft hover:text-ink"
+                  onClick={() => navigate(`/docs?app=${encodeURIComponent(app.id)}`)}
                 >
                   Knowledge
                 </button>
                 {canEdit && (
-                  <>
-                    <button
-                      className="btn ghost"
-                      type="button"
-                      onClick={() => openEdit(app)}
-                    >
-                      Edit
-                    </button>
-                    <button
-                      className="btn danger"
-                      type="button"
-                      onClick={() => remove(app)}
-                    >
-                      Hapus
-                    </button>
-                  </>
+                  <button type="button" className="shrink-0 text-xs text-ink-soft hover:text-ink" onClick={() => openEdit(app)}>
+                    Edit
+                  </button>
                 )}
-              </div>
-            </article>
-          ))}
-        </div>
+                {canEdit && (
+                  <button type="button" className="shrink-0 text-xs text-accent" onClick={() => remove(app)}>
+                    Hapus
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="shrink-0 rounded-md bg-leaf px-2.5 py-1 text-xs font-medium text-white"
+                  onClick={() => openApp(app.url)}
+                >
+                  Buka
+                </button>
+              </li>
+            );
+          })}
+          {!list.length && <li className="px-3 py-6 text-sm text-ink-soft">Tidak ada aplikasi.</li>}
+        </ul>
       )}
 
       {editor && canEdit && (

@@ -272,21 +272,21 @@ export default function UpdatesPage() {
       )}
 
       <section className="panel">
-        <div className="toolbar">
+        <div className="mb-3 flex flex-wrap items-center gap-2">
           <input
-            style={{ flex: 1, minWidth: 180 }}
+            className="hub-input min-w-48 flex-1"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="cari project / task"
           />
-          <select value={status} onChange={(e) => setStatus(e.target.value)}>
+          <select className="hub-input w-auto" value={status} onChange={(e) => setStatus(e.target.value)}>
             <option value="all">semua status</option>
             <option value="pending">pending</option>
             <option value="done">done</option>
             <option value="failed">failed</option>
             <option value="cancelled">cancelled</option>
           </select>
-          <button className="btn secondary" onClick={load} disabled={loading}>
+          <button className="hub-btn-ghost" onClick={load} disabled={loading}>
             Refresh
           </button>
         </div>
@@ -294,28 +294,28 @@ export default function UpdatesPage() {
           <p>Memuat...</p>
         ) : (
           <div className="table-wrap">
-            <table>
+            <table className="w-full border-collapse text-sm">
               <thead>
                 <tr>
-                  <th>Tanggal</th>
-                  <th>Project</th>
+                  <th className="w-28">Tanggal</th>
+                  <th className="w-40">Project</th>
                   <th>Update</th>
-                  <th>Status</th>
-                  {canEdit && <th></th>}
+                  <th className="w-24">Status</th>
+                  {canEdit && <th className="w-28"></th>}
                 </tr>
               </thead>
               <tbody>
                 {filtered.map((item) => (
                   <tr key={item._id}>
-                    <td>{formatDate(item.createdAt)}</td>
+                    <td className="whitespace-nowrap">{formatDate(item.createdAt)}</td>
                     <td>{item.projectTitle}</td>
                     <td>{item.task}</td>
-                    <td className={`status-${item.status}`}>{item.status}</td>
+                    <td className={`status-${item.status} whitespace-nowrap`}>{item.status}</td>
                     {canEdit && (
                       <td>
                         {item.status !== "done" && (
                           <button
-                            className="btn secondary"
+                            className="hub-btn-ghost whitespace-nowrap"
                             onClick={() => setEntryStatus(item._id, "done")}
                           >
                             Mark done

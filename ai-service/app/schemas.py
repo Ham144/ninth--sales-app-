@@ -47,6 +47,17 @@ class RetrieveResponse(BaseModel):
     latency_ms: int = 0
 
 
+class LlmOverride(BaseModel):
+    """Resolved per-turn LLM from Hub tenant. Empty fields fall back to .env."""
+
+    base_url: str | None = Field(default=None, alias="baseUrl")
+    api_key: str | None = Field(default=None, alias="apiKey")
+    model: str | None = None
+    fallback_model: str | None = Field(default=None, alias="fallbackModel")
+
+    model_config = {"populate_by_name": True, "extra": "ignore"}
+
+
 class TurnRequest(BaseModel):
     message: str = Field(min_length=1, max_length=2000)
     history: list[ChatMessage] = Field(default_factory=list)
@@ -58,6 +69,7 @@ class TurnRequest(BaseModel):
     visibility: Literal["public", "internal"] | None = None
     tool_callback_url: str | None = None
     memory_window: int = Field(default=12, ge=2, le=40)
+    llm: LlmOverride | None = None
 
     @field_validator("message")
     @classmethod

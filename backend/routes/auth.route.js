@@ -695,7 +695,7 @@ router.put(
         await user.save();
       }),
     );
-
+    
     return res.json({
       success: true,
       message: `Password ${users.length} user berhasil diperbarui.`,

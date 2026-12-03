@@ -15,16 +15,16 @@ import Product from "../models/product.model.js";
 import { productOrganizationQuery } from "../utils/productOrganization.js";
 import redisService from "../utils/redisService.js";
 import escapeRegex from "../utils/excapeRegexInject.js";
+import { humanizeNavError } from "../utils/navError.js";
 
 const router = Router();
 
-const navErrorToJson = (result) =>
-  JSON.stringify(
-    result ?? {
-      error: true,
-      message: "Tidak ada response dari NAV",
-    },
-  );
+function xmlNodeText(node) {
+  if (node == null) return "";
+  if (typeof node === "string") return node;
+  if (typeof node._ === "string") return node._;
+  return "";
+}
 
 async function loadCustomer(input) {
   const no = String(
@@ -150,8 +150,8 @@ export const requestSalesOrder = async ({
     if (fault) {
       return {
         error: true,
-        code: fault?.faultcode || null,
-        message: fault?.faultstring || "SOAP Fault tanpa pesan",
+        code: xmlNodeText(fault?.faultcode) || null,
+        message: xmlNodeText(fault?.faultstring) || "SOAP Fault tanpa pesan",
       };
     }
 
@@ -347,7 +347,7 @@ router.post("/new", async (req, res) => {
       if (salesOrderResponseXml?.error || !salesOrderResponseXml) {
         return res.status(500).json({
           error: true,
-          message: navErrorToJson(salesOrderResponseXml),
+          message: humanizeNavError(salesOrderResponseXml),
         });
       }
     }
@@ -468,7 +468,7 @@ router.post("/confirm", async (req, res) => {
     if (salesOrderResponseXml?.error || !salesOrderResponseXml) {
       return res.status(500).json({
         error: true,
-        message: navErrorToJson(salesOrderResponseXml),
+        message: humanizeNavError(salesOrderResponseXml),
       });
     }
 

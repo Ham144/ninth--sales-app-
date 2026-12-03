@@ -10,7 +10,7 @@ const PRESETS = [
     label: "Ikuti .env",
     baseUrl: "",
     models: [],
-    hint: "Base URL, model, dan model cadangan kosong. Chat memakai LLM_BASE_URL, LLM_MODEL, dan LLM_FALLBACK_MODEL.",
+    hint: "Field model kosong. Chat memakai nilai LLM_* di .env.",
   },
   {
     id: "openrouter",
@@ -92,6 +92,33 @@ function providerFromUrl(url) {
 function inferProvider(form) {
   if (!form.baseUrl && !form.model && !form.fallbackModel) return "inherit";
   return providerFromUrl(form.baseUrl);
+}
+
+function hostOf(url) {
+  try {
+    const host = new URL(url).host;
+    if (host.includes("dashscope")) return "dashscope";
+    if (host.includes("aliyuncs")) return "alibaba";
+    if (host.includes("openrouter")) return "openrouter";
+    if (host.includes("openai.com")) return "openai";
+    return host.replace(/^www\./, "");
+  } catch {
+    return url || "—";
+  }
+}
+
+function Field({ id, label, hint, children }) {
+  return (
+    <div className="grid gap-1">
+      {label ? (
+        <label htmlFor={id} className="text-sm text-ink-soft">
+          {label}
+        </label>
+      ) : null}
+      {children}
+      {hint ? <p className="text-xs text-ink-soft">{hint}</p> : null}
+    </div>
+  );
 }
 
 export default function AgentConfigPage() {
@@ -243,206 +270,200 @@ export default function AgentConfigPage() {
 
   if (!canEdit) {
     return (
-      <div>
-        <header className="page-head">
-          <h1>Pengaturan Agent</h1>
-          <p>Hanya user IT yang boleh mengubah model, prompt, kuota, dan tool.</p>
-        </header>
-        <div className="alert">Chat internal tetap bisa dipakai dari menu Agent.</div>
+      <div className="mx-auto max-w-3xl px-1">
+        <h1 className="text-xl font-semibold tracking-tight">Pengaturan Agent</h1>
+        <p className="mt-1 text-sm text-ink-soft">Hanya user IT yang boleh mengubah model, prompt, kuota, dan tool.</p>
       </div>
     );
   }
 
+  const modeRows = [
+    ["hemat", "Hemat"],
+    ["pas", "Pas"],
+    ["kuat", "Kuat"],
+  ]
+    .map(([id, title]) => [id, title, effectiveModes[id] || (id === "pas" ? effective : null)])
+    .filter(([, , row]) => row);
+
   return (
-    <div className="agent-config">
-      <header className="page-head">
-        <h1>Pengaturan Agent</h1>
-        <p>
-          Nilai yang disimpan di sini mengalahkan <code>LLM_*</code> di <code>.env</code>. Field model yang dikosongkan jatuh kembali ke environment. SOAP, AD, dan SMTP tetap di{" "}
-          <Link to="/config">Konfigurasi</Link>. Panduan pemasang ada di{" "}
-          <Link to="/agent-docs">dokumentasi integrasi</Link>.
-        </p>
+    <div className="mx-auto max-w-4xl px-1 pb-16">
+      <header className="mb-6 flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h1 className="text-xl font-semibold tracking-tight">Pengaturan Agent</h1>
+          <p className="mt-1 max-w-xl text-sm text-ink-soft">
+            Mengalahkan <code className="text-ink">LLM_*</code>. Kosong = <code className="text-ink">.env</code>. SOAP/AD/SMTP di{" "}
+            <Link className="text-leaf-deep underline" to="/config">
+              Konfigurasi
+            </Link>
+            .
+          </p>
+        </div>
+        {effective && (
+          <span
+            className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${
+              effective.ok === false ? "bg-accent/10 text-accent" : "bg-leaf/10 text-leaf-deep"
+            }`}
+          >
+            {effective.ok === false ? "Belum siap" : "Siap"}
+          </span>
+        )}
       </header>
-      {error && <div className="alert error">{error}</div>}
-      {ok && <div className="alert ok">{ok}</div>}
+
+      {error && <p className="mb-3 text-sm text-accent">{error}</p>}
+      {ok && <p className="mb-3 text-sm text-leaf-deep">{ok}</p>}
+
       {loading ? (
-        <p>Memuat…</p>
+        <p className="text-sm text-ink-soft">Memuat…</p>
       ) : (
-        <>
-          <section className="agent-runtime panel">
-            <div className="agent-runtime-head">
-              <h2>Yang dipakai chat sekarang</h2>
-              <span className={`source-chip ${effective?.ok === false ? "bad" : "ok"}`}>
-                {effective?.ok === false ? "tidak bisa dipakai" : "siap"}
-              </span>
-            </div>
+        <form onSubmit={save} className="grid gap-8">
+          <section>
+            <h2 className="mb-2 text-sm font-semibold text-ink">Yang dipakai sekarang</h2>
             {effective?.ok === false ? (
-              <p className="agent-note">{effective.message}</p>
+              <p className="text-sm text-ink-soft">{effective.message}</p>
             ) : (
-              [
-                ["hemat", "Hemat"],
-                ["pas", "Pas"],
-                ["kuat", "Kuat"],
-              ].map(([id, title]) => {
-                const row = effectiveModes[id] || (id === "pas" ? effective : null);
-                if (!row) return null;
-                return (
-                  <div key={id} className="agent-runtime-mode">
-                    <h3>{title}</h3>
+              <ul className="overflow-hidden rounded-xl border border-leaf/15 bg-white">
+                {modeRows.map(([id, title, row]) => (
+                  <li
+                    key={id}
+                    className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-b border-leaf/10 px-3 py-2.5 last:border-0"
+                  >
+                    <span className="w-16 shrink-0 text-sm font-medium">{title}</span>
                     {row.ok === false ? (
-                      <p className="agent-note">{row.message || "Belum dikonfigurasi"}</p>
+                      <span className="min-w-0 flex-1 text-sm text-ink-soft">{row.message || "Belum dikonfigurasi"}</span>
                     ) : (
-                      <dl className="agent-runtime-grid">
-                        <div>
-                          <dt>Base URL</dt>
-                          <dd>{row.baseUrl || "—"}</dd>
-                          <span className="source-chip">{SOURCE[row.source?.baseUrl] || "—"}</span>
-                        </div>
-                        <div>
-                          <dt>Model</dt>
-                          <dd>{row.model || "—"}</dd>
-                          <span className="source-chip">{SOURCE[row.source?.model] || "—"}</span>
-                        </div>
-                        <div>
-                          <dt>API key</dt>
-                          <dd>{row.hasApiKey ? "tersedia" : "belum ada"}</dd>
-                          <span className="source-chip">{SOURCE[row.source?.apiKey] || "—"}</span>
-                        </div>
-                      </dl>
+                      <span className="min-w-0 flex-1 text-sm">
+                        <span className="font-medium">{row.model || "—"}</span>
+                        <span className="text-ink-soft"> · {hostOf(row.baseUrl)}</span>
+                        <span className="text-ink-soft"> · {row.hasApiKey ? "key ada" : "tanpa key"}</span>
+                        <span className="text-ink-soft"> · {SOURCE[row.source?.model] || SOURCE[row.source?.baseUrl] || "—"}</span>
+                      </span>
                     )}
-                  </div>
-                );
-              })
+                  </li>
+                ))}
+              </ul>
             )}
-            <p className="agent-note">
-              Mengganti token di <code>.env</code> saja tidak cukup kalau base URL atau model di panel ini berstatus tersimpan. Key Alibaba butuh base URL DashScope dan model Qwen sekaligus.
-            </p>
           </section>
 
-          <form onSubmit={save} className="agent-form">
-            <section className="panel">
-              <h2>Model</h2>
-              <div className="field">
-                <label htmlFor="agent-provider">Penyedia</label>
-                <select id="agent-provider" value={provider} onChange={(event) => applyProvider(event.target.value)}>
-                  {PRESETS.map((item) => (
-                    <option key={item.id} value={item.id}>
-                      {item.label}
-                    </option>
-                  ))}
-                </select>
-                <p className="agent-note">{preset.hint}</p>
-              </div>
-              {provider !== "inherit" && (
-                <div className="field">
-                  <label htmlFor="agent-base">Base URL</label>
-                  <input
-                    id="agent-base"
-                    value={form.baseUrl}
-                    onChange={(event) => {
-                      const baseUrl = event.target.value;
-                      setForm((current) => ({ ...current, baseUrl }));
-                      if (provider !== "custom") setProvider(providerFromUrl(baseUrl));
-                    }}
-                    placeholder={effective?.baseUrl || "https://.../v1"}
-                    spellCheck={false}
-                  />
-                </div>
-              )}
-              {provider !== "inherit" && (
-                <div className="toolbar">
-                  <ModelField
-                    id="agent-model"
-                    label="Model"
-                    value={form.model}
-                    mode={showModelText ? "custom" : modelMode}
-                    choices={modelChoices}
-                    placeholder={effective?.model || "qwen-plus"}
-                    onMode={setModelMode}
-                    onChange={(model) => setForm((current) => ({ ...current, model }))}
-                  />
-                  <ModelField
-                    id="agent-fallback"
-                    label="Model cadangan"
-                    value={form.fallbackModel}
-                    mode={showFallbackText ? "custom" : fallbackMode}
-                    choices={modelChoices}
-                    placeholder="kosongkan jika tidak dipakai"
-                    allowEmpty
-                    onMode={setFallbackMode}
-                    onChange={(fallbackModel) => setForm((current) => ({ ...current, fallbackModel }))}
-                  />
-                </div>
-              )}
-              <div className="field">
-                <label htmlFor="agent-key">
-                  API key {form.hasApiKey ? "tersimpan" : "belum tersimpan di database"}
-                </label>
+          <section className="grid gap-4">
+            <h2 className="text-sm font-semibold text-ink">Model</h2>
+            <Field id="agent-provider" label="Penyedia" hint={preset.hint}>
+              <select
+                className="hub-input"
+                id="agent-provider"
+                value={provider}
+                onChange={(event) => applyProvider(event.target.value)}
+              >
+                {PRESETS.map((item) => (
+                  <option key={item.id} value={item.id}>
+                    {item.label}
+                  </option>
+                ))}
+              </select>
+            </Field>
+            {provider !== "inherit" && (
+              <Field id="agent-base" label="Base URL">
                 <input
-                  id="agent-key"
-                  type="password"
-                  value={form.apiKey}
-                  onChange={(event) =>
-                    setForm((current) => ({ ...current, apiKey: event.target.value, clearApiKey: false }))
-                  }
-                  placeholder={form.hasApiKey ? "Kosongkan untuk mempertahankan key yang ada" : "Kosongkan untuk memakai LLM_API_KEY"}
-                  autoComplete="off"
-                  disabled={form.clearApiKey}
-                />
-                {form.hasApiKey && (
-                  <label className="tool-check">
-                    <input
-                      type="checkbox"
-                      checked={form.clearApiKey}
-                      onChange={(event) =>
-                        setForm((current) => ({
-                          ...current,
-                          clearApiKey: event.target.checked,
-                          apiKey: event.target.checked ? "" : current.apiKey,
-                        }))
-                      }
-                    />
-                    <span>Hapus key tersimpan dan pakai LLM_API_KEY dari .env</span>
-                  </label>
-                )}
-              </div>
-              <div className="agent-runtime-head" style={{ marginTop: "1.25rem" }}>
-                <div>
-                  <h3>Mode Teliti</h3>
-                  <p className="agent-note">
-                    Opsional. Model wajib diisi untuk mengaktifkan pilihan Teliti. Base URL dan key
-                    yang kosong memakai konfigurasi mode Cepat, sehingga kedua mode boleh memakai
-                    provider berbeda.
-                  </p>
-                </div>
-              </div>
-              <div className="field">
-                <label htmlFor="agent-precise-base">Base URL Teliti</label>
-                <input
-                  id="agent-precise-base"
-                  value={form.preciseBaseUrl}
-                  onChange={(event) =>
-                    setForm((current) => ({ ...current, preciseBaseUrl: event.target.value }))
-                  }
-                  placeholder="Kosongkan untuk memakai Base URL Cepat"
+                  className="hub-input"
+                  id="agent-base"
+                  value={form.baseUrl}
+                  onChange={(event) => {
+                    const baseUrl = event.target.value;
+                    setForm((current) => ({ ...current, baseUrl }));
+                    if (provider !== "custom") setProvider(providerFromUrl(baseUrl));
+                  }}
+                  placeholder={effective?.baseUrl || "https://.../v1"}
                   spellCheck={false}
                 />
+              </Field>
+            )}
+            {provider !== "inherit" && (
+              <div className="grid gap-4 sm:grid-cols-2">
+                <ModelField
+                  id="agent-model"
+                  label="Model"
+                  value={form.model}
+                  mode={showModelText ? "custom" : modelMode}
+                  choices={modelChoices}
+                  placeholder={effective?.model || "qwen-plus"}
+                  onMode={setModelMode}
+                  onChange={(model) => setForm((current) => ({ ...current, model }))}
+                />
+                <ModelField
+                  id="agent-fallback"
+                  label="Cadangan"
+                  value={form.fallbackModel}
+                  mode={showFallbackText ? "custom" : fallbackMode}
+                  choices={modelChoices}
+                  placeholder="Kosong = tidak dipakai"
+                  allowEmpty
+                  onMode={setFallbackMode}
+                  onChange={(fallbackModel) => setForm((current) => ({ ...current, fallbackModel }))}
+                />
               </div>
-              <div className="toolbar">
-                <div className="field" style={{ flex: 1, margin: 0 }}>
-                  <label htmlFor="agent-precise-model">Model Teliti</label>
+            )}
+            <Field
+              id="agent-key"
+              label={form.hasApiKey ? "API key (tersimpan)" : "API key"}
+            >
+              <input
+                className="hub-input"
+                id="agent-key"
+                type="password"
+                value={form.apiKey}
+                onChange={(event) =>
+                  setForm((current) => ({ ...current, apiKey: event.target.value, clearApiKey: false }))
+                }
+                placeholder={form.hasApiKey ? "Kosongkan untuk mempertahankan" : "Kosongkan untuk LLM_API_KEY"}
+                autoComplete="off"
+                disabled={form.clearApiKey}
+              />
+              {form.hasApiKey && (
+                <label className="mt-2 flex items-center gap-2 text-sm text-ink-soft">
                   <input
+                    className="h-4 w-4"
+                    type="checkbox"
+                    checked={form.clearApiKey}
+                    onChange={(event) =>
+                      setForm((current) => ({
+                        ...current,
+                        clearApiKey: event.target.checked,
+                        apiKey: event.target.checked ? "" : current.apiKey,
+                      }))
+                    }
+                  />
+                  Hapus key, pakai .env
+                </label>
+              )}
+            </Field>
+          </section>
+
+          <details className="rounded-xl border border-leaf/15 bg-white p-4">
+            <summary className="cursor-pointer text-sm font-semibold">Mode Kuat (opsional)</summary>
+            <p className="mt-2 text-sm text-ink-soft">Isi model untuk mengaktifkan Kuat. URL dan key kosong mengikuti Pas.</p>
+            <div className="mt-4 grid gap-4">
+              <Field id="agent-precise-base" label="Base URL">
+                <input
+                  className="hub-input"
+                  id="agent-precise-base"
+                  value={form.preciseBaseUrl}
+                  onChange={(event) => setForm((current) => ({ ...current, preciseBaseUrl: event.target.value }))}
+                  placeholder="Kosong = Base URL Pas"
+                  spellCheck={false}
+                />
+              </Field>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <Field id="agent-precise-model" label="Model">
+                  <input
+                    className="hub-input"
                     id="agent-precise-model"
                     value={form.preciseModel}
-                    onChange={(event) =>
-                      setForm((current) => ({ ...current, preciseModel: event.target.value }))
-                    }
-                    placeholder="Contoh: qwen-max atau vendor/model"
+                    onChange={(event) => setForm((current) => ({ ...current, preciseModel: event.target.value }))}
+                    placeholder="qwen-max"
                   />
-                </div>
-                <div className="field" style={{ flex: 1, margin: 0 }}>
-                  <label htmlFor="agent-precise-fallback">Cadangan Teliti</label>
+                </Field>
+                <Field id="agent-precise-fallback" label="Cadangan">
                   <input
+                    className="hub-input"
                     id="agent-precise-fallback"
                     value={form.preciseFallbackModel}
                     onChange={(event) =>
@@ -450,13 +471,14 @@ export default function AgentConfigPage() {
                     }
                     placeholder="Opsional"
                   />
-                </div>
+                </Field>
               </div>
-              <div className="field">
-                <label htmlFor="agent-precise-key">
-                  API key Teliti {form.preciseHasApiKey ? "tersimpan" : "mengikuti mode Cepat"}
-                </label>
+              <Field
+                id="agent-precise-key"
+                label={form.preciseHasApiKey ? "API key (tersimpan)" : "API key"}
+              >
                 <input
+                  className="hub-input"
                   id="agent-precise-key"
                   type="password"
                   value={form.preciseApiKey}
@@ -467,17 +489,14 @@ export default function AgentConfigPage() {
                       preciseClearApiKey: false,
                     }))
                   }
-                  placeholder={
-                    form.preciseHasApiKey
-                      ? "Kosongkan untuk mempertahankan key"
-                      : "Kosongkan untuk memakai key Cepat"
-                  }
+                  placeholder={form.preciseHasApiKey ? "Kosongkan untuk mempertahankan" : "Kosong = key Pas"}
                   autoComplete="off"
                   disabled={form.preciseClearApiKey}
                 />
                 {form.preciseHasApiKey && (
-                  <label className="tool-check">
+                  <label className="mt-2 flex items-center gap-2 text-sm text-ink-soft">
                     <input
+                      className="h-4 w-4"
                       type="checkbox"
                       checked={form.preciseClearApiKey}
                       onChange={(event) =>
@@ -488,99 +507,108 @@ export default function AgentConfigPage() {
                         }))
                       }
                     />
-                    <span>Hapus key Teliti tersimpan dan pakai key mode Cepat</span>
+                    Hapus key Kuat, pakai key Pas
                   </label>
                 )}
-              </div>
-            </section>
+              </Field>
+            </div>
+          </details>
 
-            <section className="panel">
-              <h2>Batas dan saluran</h2>
-              <div className="field">
-                <label htmlFor="agent-prompt">System prompt tambahan</label>
-                <textarea
-                  id="agent-prompt"
-                  rows={5}
-                  value={form.systemPrompt}
-                  onChange={(event) => setForm((current) => ({ ...current, systemPrompt: event.target.value }))}
-                  placeholder="Kosongkan untuk memakai prompt internal bawaan"
-                />
-              </div>
-              <div className="toolbar">
-                <div className="field" style={{ flex: 1, margin: 0 }}>
-                  <label htmlFor="agent-budget">Kuota token harian pengunjung</label>
-                  <input
-                    id="agent-budget"
-                    type="number"
-                    min="1"
-                    value={form.dailyTokenBudget}
-                    onChange={(event) =>
-                      setForm((current) => ({ ...current, dailyTokenBudget: event.target.value }))
-                    }
-                  />
-                  <p className="agent-note">Hanya untuk chatbot pengunjung. Copilot staf internal tidak memakai kuota ini.</p>
-                </div>
-                <div className="field" style={{ flex: 1, margin: 0 }}>
-                  <label htmlFor="agent-hook">Webhook handoff</label>
-                  <input
-                    id="agent-hook"
-                    value={form.handoffWebhookUrl}
-                    onChange={(event) =>
-                      setForm((current) => ({ ...current, handoffWebhookUrl: event.target.value }))
-                    }
-                    placeholder="https://..."
-                  />
-                </div>
-              </div>
-              <div className="field">
-                <label htmlFor="agent-origins">Origin yang diizinkan, satu per baris</label>
-                <textarea
-                  id="agent-origins"
-                  rows={3}
-                  value={form.allowedOrigins}
+          <section className="grid gap-4">
+            <h2 className="text-sm font-semibold text-ink">Batas</h2>
+            <Field id="agent-prompt" label="System prompt tambahan">
+              <textarea
+                className="hub-input min-h-28"
+                id="agent-prompt"
+                rows={5}
+                value={form.systemPrompt}
+                onChange={(event) => setForm((current) => ({ ...current, systemPrompt: event.target.value }))}
+                placeholder="Kosong = prompt internal"
+              />
+            </Field>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field
+                id="agent-budget"
+                label="Kuota token harian pengunjung"
+                hint="Copilot staf tidak memakai kuota ini."
+              >
+                <input
+                  className="hub-input"
+                  id="agent-budget"
+                  type="number"
+                  min="1"
+                  value={form.dailyTokenBudget}
                   onChange={(event) =>
-                    setForm((current) => ({ ...current, allowedOrigins: event.target.value }))
+                    setForm((current) => ({ ...current, dailyTokenBudget: event.target.value }))
                   }
                 />
-              </div>
-            </section>
-
-            <section className="panel">
-              <div className="agent-runtime-head">
-                <h2>Tool aktif</h2>
-                <span className="source-chip">
-                  {form.enabledTools.length}/{form.tools.length}
-                </span>
-              </div>
-              <div className="tool-grid">
-                {form.tools.map((tool) => {
-                  const on = form.enabledTools.includes(tool.name);
-                  return (
-                    <button
-                      key={tool.name}
-                      type="button"
-                      className={`tool-card${on ? " on" : ""}`}
-                      onClick={() => toggleTool(tool.name)}
-                      aria-pressed={on}
-                    >
-                      <strong>{tool.name}</strong>
-                      <span>{tool.description || tool.tier || "internal"}</span>
-                    </button>
-                  );
-                })}
-              </div>
-            </section>
-
-            <div className="agent-actions">
-              <button className="btn" type="submit" disabled={saving}>
-                {saving ? "Menyimpan" : "Simpan"}
-              </button>
-              <button className="btn ghost" type="button" disabled={saving} onClick={() => applyProvider("inherit")}>
-                Kosongkan model di form
-              </button>
+              </Field>
+              <Field id="agent-hook" label="Webhook handoff">
+                <input
+                  className="hub-input"
+                  id="agent-hook"
+                  value={form.handoffWebhookUrl}
+                  onChange={(event) =>
+                    setForm((current) => ({ ...current, handoffWebhookUrl: event.target.value }))
+                  }
+                  placeholder="https://..."
+                />
+              </Field>
             </div>
-          </form>
-        </>
+            <Field id="agent-origins" label="Origin diizinkan, satu per baris">
+              <textarea
+                className="hub-input"
+                id="agent-origins"
+                rows={3}
+                value={form.allowedOrigins}
+                onChange={(event) =>
+                  setForm((current) => ({ ...current, allowedOrigins: event.target.value }))
+                }
+              />
+            </Field>
+          </section>
+
+          <section>
+            <div className="mb-2 flex items-baseline justify-between gap-2">
+              <h2 className="text-sm font-semibold text-ink">Tool</h2>
+              <span className="text-xs text-ink-soft">
+                {form.enabledTools.length}/{form.tools.length}
+              </span>
+            </div>
+            <ul className="overflow-hidden rounded-xl border border-leaf/15 bg-white">
+              {form.tools.map((tool) => {
+                const on = form.enabledTools.includes(tool.name);
+                return (
+                  <li key={tool.name} className="flex items-center gap-3 border-b border-leaf/10 px-3 py-2 last:border-0">
+                    <input
+                      id={`tool-${tool.name}`}
+                      type="checkbox"
+                      className="h-4 w-4"
+                      checked={on}
+                      onChange={() => toggleTool(tool.name)}
+                    />
+                    <label
+                      htmlFor={`tool-${tool.name}`}
+                      className="min-w-0 flex-1 cursor-pointer font-mono text-xs"
+                      title={tool.description || tool.tier || ""}
+                    >
+                      {tool.name}
+                    </label>
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
+
+          <div className="sticky bottom-0 -mx-1 flex gap-2 border-t border-leaf/10 bg-paper/95 px-1 py-3">
+            <button className="hub-btn" type="submit" disabled={saving}>
+              {saving ? "Menyimpan" : "Simpan"}
+            </button>
+            <button className="hub-btn-ghost" type="button" disabled={saving} onClick={() => applyProvider("inherit")}>
+              Kosongkan model
+            </button>
+          </div>
+        </form>
       )}
     </div>
   );
@@ -589,12 +617,18 @@ export default function AgentConfigPage() {
 function ModelField({ id, label, value, mode, choices, placeholder, allowEmpty, onMode, onChange }) {
   const known = !value || choices.includes(value);
   return (
-    <div className="field" style={{ flex: 1, margin: 0 }}>
-      <label htmlFor={id}>{label}</label>
+    <Field id={id} label={label}>
       {mode === "custom" || !choices.length ? (
-        <input id={id} value={value} placeholder={placeholder} onChange={(event) => onChange(event.target.value)} />
+        <input
+          className="hub-input"
+          id={id}
+          value={value}
+          placeholder={placeholder}
+          onChange={(event) => onChange(event.target.value)}
+        />
       ) : (
         <select
+          className="hub-input"
           id={id}
           value={known ? value : "__custom"}
           onChange={(event) => {
@@ -615,10 +649,10 @@ function ModelField({ id, label, value, mode, choices, placeholder, allowEmpty, 
         </select>
       )}
       {mode === "custom" && choices.length > 0 && (
-        <button className="text-link" type="button" onClick={() => onMode("preset")}>
+        <button className="mt-1 text-left text-sm text-leaf-deep" type="button" onClick={() => onMode("preset")}>
           Pilih dari daftar
         </button>
       )}
-    </div>
+    </Field>
   );
 }

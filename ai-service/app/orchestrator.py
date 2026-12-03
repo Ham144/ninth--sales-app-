@@ -65,7 +65,7 @@ async def run_turn(
     spec_tools = specs_for_turn(requested)
     tools_by_name = {spec["function"]["name"]: True for spec in spec_tools}
     complete_fn = complete or complete_chat
-    model, fallback = resolve_model(settings, request.model_mode)
+    model, fallback = resolve_model(settings, request.model_mode, request.llm)
     timeout_ms = 60000 if request.model_mode == "kuat" else 30000
     tokens_used = 0
     tool_calls_used: list[ToolCallUsed] = []
@@ -165,6 +165,7 @@ async def run_turn(
                 model=model,
                 timeout_ms=timeout_ms,
                 on_token=on_token,
+                llm=request.llm,
             )
         except Exception as exc:
             if not fallback or fallback == model:
@@ -177,6 +178,7 @@ async def run_turn(
                 model=fallback,
                 timeout_ms=timeout_ms,
                 on_token=on_token,
+                llm=request.llm,
             )
         tokens_used += int((completion.get("usage") or {}).get("total_tokens") or 0)
         used_model = completion.get("model") or model

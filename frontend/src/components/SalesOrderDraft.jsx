@@ -1,7 +1,9 @@
 import { useState } from "react";
 import { http } from "../api/http";
 
-export function SalesOrderDraft({ action, disabled }) {
+const FAIL = "Sales order tidak terkirim. Hubungi tim terkait.";
+
+export function SalesOrderDraft({ action, disabled, onOutcome }) {
   const [customerNo, setCustomerNo] = useState(action?.customer?.No || "");
   const [date, setDate] = useState(action?.requestDeliveryDate || "");
   const [note, setNote] = useState(action?.keterangan || "");
@@ -36,8 +38,14 @@ export function SalesOrderDraft({ action, disabled }) {
         documentNo: created.DocumentNo,
         returnValue: created.return_value,
       });
-    } catch (err) {
-      setError(String(err.message || "Gagal mengirim sales order"));
+      onOutcome?.({
+        ok: true,
+        documentNo: created.DocumentNo,
+        returnValue: created.return_value,
+      });
+    } catch {
+      setError(FAIL);
+      onOutcome?.({ ok: false, message: FAIL });
     } finally {
       setBusy(false);
     }

@@ -39,12 +39,14 @@ export async function runTurnViaAiService({
   session,
   message,
   customerId,
+  toolAllowlist,
   onEvent,
   env = process.env,
   fetchImpl = globalThis.fetch,
+  llm = null,
 }) {
   const base = String(env.AI_SERVICE_URL || "").replace(/\/$/, "");
-  const tools = activeTools(tenant, customerId).map((tool) => ({
+  const tools = activeTools(tenant, customerId, toolAllowlist).map((tool) => ({
     name: tool.name,
     description: tool.description,
     parameters: tool.parameters || { type: "object", properties: {} },
@@ -64,7 +66,16 @@ export async function runTurnViaAiService({
       customer_id: customerId || null,
       model_mode: session.modelMode || "pas",
       visibility: tenant.audience === "public" ? "public" : null,
+      tools_strict: Array.isArray(toolAllowlist) || tenant.audience === "public",
       memory_window: tenant.memoryWindowSize || 12,
+      llm: llm
+        ? {
+            baseUrl: llm.baseUrl || "",
+            apiKey: llm.apiKey || "",
+            model: llm.model || "",
+            fallbackModel: llm.fallbackModel || "",
+          }
+        : undefined,
     }),
   });
   if (!response.ok) {

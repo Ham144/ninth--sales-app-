@@ -170,6 +170,7 @@ export default function ConfigPage() {
   return (
     <div>
       <header className="page-head">
+        <p className="page-kicker">Integrasi</p>
         <h1>Konfigurasi</h1>
         <p>
           Nama field sama persis dengan{" "}
@@ -182,6 +183,7 @@ export default function ConfigPage() {
       {message && <div className="alert ok">{message}</div>}
 
       <section className="panel config-section">
+        <p className="panel-kicker">Direktori</p>
         <h2>Active Directory</h2>
         <p className="config-section-hint">
           Field: <code>AD_HOST</code>, <code>AD_PORT</code>,{" "}
@@ -206,6 +208,7 @@ export default function ConfigPage() {
       <section className="panel config-section">
         <div className="toolbar" style={{ justifyContent: "space-between" }}>
           <div>
+            <p className="panel-kicker">Email</p>
             <h2 style={{ margin: 0 }}>SMTP</h2>
             <p className="config-section-hint" style={{ marginBottom: 0 }}>
               Field: <code>EMAIL_HOST</code>, <code>EMAIL_PORT</code>,{" "}
@@ -251,7 +254,8 @@ export default function ConfigPage() {
       </section>
 
       <section className="panel config-section">
-        <h2>SOAP (Org fields)</h2>
+        <p className="panel-kicker">NAV</p>
+        <h2>SOAP</h2>
         <p className="config-section-hint">
           Pilih grup prefix. Contoh: tab{" "}
           <code>SOAP_PRODUCT_RIL</code> mengedit{" "}

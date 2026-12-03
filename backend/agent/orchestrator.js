@@ -29,6 +29,7 @@ export async function runTurn({
   message,
   context = "",
   customerId,
+  toolAllowlist,
   limiter,
   fetchImpl,
   complete = completeChat,
@@ -85,12 +86,14 @@ export async function runTurn({
       session,
       message: text,
       customerId,
+      toolAllowlist,
       onEvent,
       env,
       fetchImpl,
+      llm,
     });
   }
-  const tools = activeTools(tenant, customerId);
+  const tools = activeTools(tenant, customerId, toolAllowlist);
   const maxIter = tenant.maxToolIterations || 4;
   let tokensUsed = 0;
   const toolCallsUsed = [];

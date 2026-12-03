@@ -10,21 +10,27 @@ import ChatSession from "../models/ChatSession.model.js";
 import { availableModelModes, effectiveLlm, normalizeModelMode, resolveLlm } from "../llm.js";
 import { runTurn } from "../orchestrator.js";
 import { openApi } from "../openapi.js";
+import { toolsForKey } from "../connectionTools.js";
 import { activeTools, executeTool } from "../tools.js";
 
 const TTL_SECONDS = Number(process.env.CHAT_TOKEN_TTL_SECONDS) || 900;
 
-export function originError(tenant, origin, nodeEnv) {
-  const allowed = tenant?.allowedOrigins || [];
+export function originError(tenant, origin, nodeEnv, keyOrigins) {
+  const usingKey = Array.isArray(keyOrigins);
+  const allowed = usingKey ? keyOrigins : tenant?.allowedOrigins || [];
   if (!allowed.length) {
+    if (usingKey) {
+      if (!origin) return null;
+      return nodeEnv === "production" ? "Origin belum dikonfigurasi untuk koneksi ini" : null;
+    }
     return nodeEnv === "production" ? "Origin belum dikonfigurasi untuk agent" : null;
   }
-  if (!origin) return nodeEnv === "production" ? "Origin wajib" : null;
+  if (!origin) return usingKey ? null : nodeEnv === "production" ? "Origin wajib" : null;
   if (!allowed.includes(origin)) return "Origin tidak diizinkan";
   return null;
 }
 
-function signChatToken({ visitorId, customerId, canSelectModel = false, secret, ttl }) {
+function signChatToken({ visitorId, customerId, canSelectModel = false, keyId, secret, ttl }) {
   return jwt.sign(
     {
       purpose: "agent-chat",
@@ -32,6 +38,7 @@ function signChatToken({ visitorId, customerId, canSelectModel = false, secret, 
       slug: "midcsi",
       cid: customerId || undefined,
       modelSelect: Boolean(canSelectModel),
+      kid: keyId || undefined,
     },
     secret,
     { expiresIn: ttl },
@@ -118,6 +125,10 @@ function mongoStore() {
     },
     async findApiKey(raw) {
       return IntegrationKeyModel.findOne({ apiKey: raw }).lean();
+    },
+    async findApiKeyById(id) {
+      if (!id || !mongoose.isValidObjectId(id)) return null;
+      return IntegrationKeyModel.findById(id).lean();
     },
   };
 }
@@ -214,7 +225,8 @@ export function createAgentRouter(deps = {}) {
       const tenant = await store.getTenant();
       const customerId = req.body?.customerId || undefined;
       const name = String(req.body?.name || "");
-      const tool = activeTools(tenant, customerId).find((item) => item.name === name);
+      const allowlist = Array.isArray(req.body?.allowedTools) ? req.body.allowedTools : null;
+      const tool = activeTools(tenant, customerId, allowlist).find((item) => item.name === name);
       if (!tool) return res.status(404).json({ payload: { error: "Tool tidak dikenal" } });
       const result = await executeTool({
         tool,
@@ -252,13 +264,21 @@ export function createAgentRouter(deps = {}) {
       const customerId = req.body?.customerId
         ? String(req.body.customerId).slice(0, 80)
         : undefined;
+      const chatTools = toolsForKey(apiKey, await store.getTenant());
       const chatToken = signChatToken({
         visitorId,
         customerId,
+        keyId: String(apiKey._id || ""),
         secret,
         ttl: TTL_SECONDS,
       });
-      return res.json({ chatToken, expiresIn: TTL_SECONDS, tokenType: "Bearer" });
+      return res.json({
+        chatToken,
+        expiresIn: TTL_SECONDS,
+        tokenType: "Bearer",
+        tools: chatTools.map((tool) => tool.name),
+        allowedOrigins: apiKey.allowedOrigins || [],
+      });
     } catch (error) {
       console.error(error);
       return res.status(500).json({ message: "Internal server error" });
@@ -288,17 +308,36 @@ export function createAgentRouter(deps = {}) {
       const token = header.startsWith("Bearer ") ? header.slice(7) : "";
       if (!token || !secret) return res.status(401).json({ message: "Chat token wajib" });
       const payload = verifyChatToken(token, secret);
-      const tenant = await store.getTenant();
+      let tenant = await store.getTenant();
       if (!tenant || tenant.status === "revoked") {
         return res.status(403).json({ message: "Agent tidak aktif" });
       }
-      const blocked = originError(tenant, req.headers.origin, nodeEnv);
+      let toolAllowlist = null;
+      let keyOrigins;
+      if (payload.kid) {
+        const key =
+          typeof store.findApiKeyById === "function" ? await store.findApiKeyById(payload.kid) : null;
+        const expired = key?.expiredAt && new Date(key.expiredAt).getTime() < Date.now();
+        if (!key || key.status === "revoked" || expired) {
+          return res.status(401).json({ message: "Koneksi sudah tidak valid" });
+        }
+        const tools = toolsForKey(key, tenant);
+        toolAllowlist = tools.map((tool) => tool.name);
+        tenant = {
+          ...tenant,
+          tools,
+          audience: key.scope === "public-catalog" ? "public" : tenant.audience,
+        };
+        keyOrigins = Array.isArray(key.allowedOrigins) ? key.allowedOrigins : [];
+      }
+      const blocked = originError(tenant, req.headers.origin, nodeEnv, keyOrigins);
       if (blocked) return res.status(403).json({ message: blocked });
       req.chat = {
         tenant,
         visitorId: payload.sub,
         customerId: payload.cid || null,
         canSelectModel: payload.modelSelect === true,
+        toolAllowlist,
       };
       next();
     } catch {
@@ -331,8 +370,15 @@ export function createAgentRouter(deps = {}) {
     });
   });
 
+  router.get("/capabilities", readChat, async (req, res) => {
+    const { tenant, customerId, toolAllowlist } = req.chat;
+    return res.json({
+      tools: activeTools(tenant, customerId, toolAllowlist).map((tool) => tool.name),
+    });
+  });
+
   router.post("/chat", readChat, async (req, res) => {
-    const { tenant, visitorId, customerId, canSelectModel } = req.chat;
+    const { tenant, visitorId, customerId, canSelectModel, toolAllowlist } = req.chat;
     if (limiter && tenant.audience === "public") {
       const allowed = await enforceLimits(limiter, tenant, {
         ip: clientIp(req),
@@ -382,6 +428,7 @@ export function createAgentRouter(deps = {}) {
         message: req.body?.message,
         context: req.body?.context,
         customerId,
+        toolAllowlist,
         limiter,
         fetchImpl,
         complete: deps.complete,

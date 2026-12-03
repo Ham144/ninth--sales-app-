@@ -17,6 +17,10 @@ const IntegrationKeySchema = new mongoose.Schema({
     enum: ["full", "public-catalog"],
     default: "full",
   },
+  /** Chat tools for this connection. public-catalog ⊂ visitor tools; full ⊂ staff tools. */
+  enabledTools: { type: [String], default: [] },
+  /** Browser origins allowed to call /api/v1/agent/chat with a token from this key. */
+  allowedOrigins: { type: [String], default: [] },
 });
 
 export default mongoose.model("IntegrationKey", IntegrationKeySchema);

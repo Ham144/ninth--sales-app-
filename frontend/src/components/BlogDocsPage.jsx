@@ -596,14 +596,14 @@ export default function BlogDocsPage({
 
   return (
     <div className="blog-docs knowledge-page">
-      <header className="page-head blog-head">
+      <header className="mb-6 flex flex-wrap items-start justify-between gap-4">
         <div>
-          <h1>{heading}</h1>
-          <p>{description}</p>
+          <h1 className="font-display text-3xl">{heading}</h1>
+          <p className="mt-1 max-w-2xl text-ink-soft">{description}</p>
         </div>
         {mode !== "list" && (
           <button
-            className="btn secondary"
+            className="hub-btn-ghost"
             type="button"
             onClick={() => {
               setFromImport(false);
@@ -709,7 +709,7 @@ export default function BlogDocsPage({
               importDocumentFile(file);
             }}
           />
-          <div className="paste-box ">
+          <div className="paste-box">
             <label htmlFor="docs-paste">Tempel teks / markdown (bukan dump massal)</label>
             <textarea
               id="docs-paste"
