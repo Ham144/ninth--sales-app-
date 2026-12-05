@@ -10,7 +10,8 @@ import { availableModelModes, effectiveLlm, resolveLlm, userContentForModel } fr
 import { runTurn } from "./orchestrator.js";
 import { createAgentRouter, originError } from "./routes/chat.route.js";
 import { EVAL_QUESTIONS, judge } from "./evalQuestions.js";
-import { actionFromSession, executeTool, finalizeSalesOrdersResult, MIDCSI_TOOLS, productTextQuery, PUBLIC_VISITOR_TOOLS, rankHubApps, salesOrderLookup, wrapToolResult } from "./tools.js";
+import { toolsForKey } from "./connectionTools.js";
+import { actionFromSession, activeTools, applyStatedQuantities, executeTool, finalizeSalesOrdersResult, lineQuantity, MIDCSI_TOOLS, productTextQuery, PUBLIC_VISITOR_TOOLS, rankHubApps, salesOrderLookup, statedQuantities, wrapToolResult } from "./tools.js";
 import { APP_ADVISOR_METADATA } from "../utils/seedHubApps.js";
 
 const AUTH_HTTP_TOOL = {
@@ -69,6 +70,9 @@ function memoryStore(tenant = structuredClone(publicTenant)) {
     },
     async findApiKey(raw) {
       return keys.get(raw) || null;
+    },
+    async findApiKeyById(id) {
+      return [...keys.values()].find((row) => String(row._id) === String(id)) || null;
     },
   };
 }
@@ -204,6 +208,18 @@ test("profil aktif adalah copilot internal", () => {
   assert.equal(visitor.has("stock_by_location"), false);
   assert.equal(MIDCSI_TOOLS.some((tool) => tool.name === "sales_order_status"), false);
   assert.equal(visitor.has("propose_sales_order"), false);
+});
+
+test("qty draf mengikuti angka yang disebut staf, bukan default 1", () => {
+  assert.deepEqual(statedQuantities("tolong buatkan SO kipas sebanyak 2"), [2]);
+  assert.equal(lineQuantity({ quantity: "2" }), 2);
+  const patched = applyStatedQuantities(
+    { lines: [{ no: "BF-08A", qty: 1 }] },
+    "orderkan kipas 2 pcs",
+  );
+  assert.equal(patched.lines[0].qty, 2);
+  const kept = applyStatedQuantities({ lines: [{ no: "BF-08A", qty: 4 }] }, "order 2 pcs");
+  assert.equal(kept.lines[0].qty, 4);
 });
 
 test("actionFromSession hanya mengambil draf SO yang siap", () => {
@@ -564,11 +580,32 @@ test("origin production kosong ditolak", () => {
   assert.equal(originError({ allowedOrigins: [] }, undefined, "production")?.includes("Origin"), true);
   assert.equal(originError({ allowedOrigins: ["https://toko.example"] }, "https://evil.example", "production"), "Origin tidak diizinkan");
   assert.equal(originError({ allowedOrigins: [] }, undefined, "test"), null);
+  assert.equal(originError({}, "https://evil.example", "production", ["https://toko.example"]), "Origin tidak diizinkan");
+  assert.equal(originError({}, "https://toko.example", "production", ["https://toko.example"]), null);
+  assert.equal(originError({}, undefined, "production", ["https://toko.example"]), null);
+});
+
+test("koneksi third-party membatasi tool", () => {
+  const publicKey = { scope: "public-catalog", enabledTools: ["product_availability"] };
+  const names = toolsForKey(publicKey, publicTenant).map((tool) => tool.name);
+  assert.deepEqual(names, ["product_availability"]);
+  assert.equal(toolsForKey(publicKey, publicTenant)[0].internal, "product_availability");
+  const allPublic = toolsForKey({ scope: "public-catalog", enabledTools: [] }, publicTenant).map((tool) => tool.name);
+  assert.equal(allPublic.includes("search_products"), true);
+  assert.equal(allPublic.includes("customer_lookup"), false);
+  const staffKey = { scope: "full", enabledTools: ["hub_apps", "customer_lookup"] };
+  const staffNames = toolsForKey(staffKey, publicTenant).map((tool) => tool.name);
+  assert.deepEqual(staffNames, ["customer_lookup", "hub_apps"]);
+  assert.equal(toolsForKey({ scope: "full", enabledTools: [] }, publicTenant).length, 0);
+  const active = activeTools({ tools: toolsForKey(publicKey, publicTenant) }, null, ["product_availability"]);
+  assert.equal(active.some((tool) => tool.name === "product_availability"), true);
+  assert.equal(active.some((tool) => tool.name === "search_products"), false);
+  assert.equal(active.some((tool) => tool.name === "request_human"), true);
 });
 
 test("chat token dan sesi lewat HTTP", async () => {
   const store = memoryStore();
-  store.keys.set("CSIOPEN_demo", { status: "active", scope: "public-catalog" });
+  store.keys.set("CSIOPEN_demo", { _id: "k-demo", status: "active", scope: "public-catalog", enabledTools: [], allowedOrigins: [] });
   const app = express();
   app.use(express.json());
   app.use(
@@ -596,6 +633,15 @@ test("chat token dan sesi lewat HTTP", async () => {
     const tokenBody = await minted.json();
     assert.equal(minted.status, 200);
     assert.ok(tokenBody.chatToken);
+    assert.equal(tokenBody.tools.includes("search_products"), true);
+
+    const caps = await fetch(`${url}/api/v1/agent/capabilities`, {
+      headers: { authorization: `Bearer ${tokenBody.chatToken}` },
+    });
+    const capsBody = await caps.json();
+    assert.equal(caps.status, 200);
+    assert.equal(capsBody.tools.includes("search_products"), true);
+    assert.equal(capsBody.tools.includes("customer_lookup"), false);
 
     const chat = await fetch(`${url}/api/v1/agent/chat`, {
       method: "POST",
@@ -653,7 +699,7 @@ test("chat token dan sesi lewat HTTP", async () => {
 
 test("level model bisa diganti di tengah percakapan dan staf biasa tetap Pas", async () => {
   const store = memoryStore();
-  store.keys.set("CSIOPEN_demo", { status: "active", scope: "public-catalog" });
+  store.keys.set("CSIOPEN_demo", { _id: "k-demo", status: "active", scope: "public-catalog", enabledTools: [], allowedOrigins: [] });
   const seen = [];
   const app = express();
   app.use(express.json());
@@ -798,7 +844,7 @@ test("daftar pertanyaan ulang menolak angka di luar hasil tool", () => {
 
 test("chat gagal tidak meninggalkan sesi kosong", async () => {
   const store = memoryStore();
-  store.keys.set("CSIOPEN_demo", { status: "active", scope: "public-catalog" });
+  store.keys.set("CSIOPEN_demo", { _id: "k-demo", status: "active", scope: "public-catalog", enabledTools: [], allowedOrigins: [] });
   const app = express();
   app.use(express.json());
   app.use(
@@ -838,6 +884,58 @@ test("chat gagal tidak meninggalkan sesi kosong", async () => {
     });
     const listBody = await listed.json();
     assert.equal(listBody.sessions.length, 0);
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
+
+test("token koneksi membatasi capabilities", async () => {
+  const store = memoryStore();
+  store.keys.set("CSIOPEN_narrow", {
+    _id: "k-narrow",
+    status: "active",
+    scope: "public-catalog",
+    enabledTools: ["product_availability"],
+    allowedOrigins: ["https://toko.example"],
+  });
+  const app = express();
+  app.use(express.json());
+  app.use(
+    "/api/v1/agent",
+    createAgentRouter({
+      store,
+      jwtSecret: "test-secret",
+      nodeEnv: "test",
+      env: { LLM_API_KEY: "test" },
+      complete: async () => ({ content: "ok", toolCalls: [], usage: { total_tokens: 1 } }),
+    }),
+  );
+  const { server, url } = await listen(app);
+  try {
+    const minted = await fetch(`${url}/api/v1/agent/token`, {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-api-key": "CSIOPEN_narrow" },
+      body: JSON.stringify({ visitorId: "v1" }),
+    });
+    const tokenBody = await minted.json();
+    assert.deepEqual(tokenBody.tools, ["product_availability"]);
+    const caps = await fetch(`${url}/api/v1/agent/capabilities`, {
+      headers: {
+        authorization: `Bearer ${tokenBody.chatToken}`,
+        origin: "https://toko.example",
+      },
+    });
+    const body = await caps.json();
+    assert.equal(caps.status, 200);
+    assert.equal(body.tools.includes("product_availability"), true);
+    assert.equal(body.tools.includes("search_products"), false);
+    const denied = await fetch(`${url}/api/v1/agent/capabilities`, {
+      headers: {
+        authorization: `Bearer ${tokenBody.chatToken}`,
+        origin: "https://evil.example",
+      },
+    });
+    assert.equal(denied.status, 403);
   } finally {
     await new Promise((resolve) => server.close(resolve));
   }

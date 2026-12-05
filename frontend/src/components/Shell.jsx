@@ -6,10 +6,9 @@ import { useChatStore } from "../store/chatStore";
 
 const EXTRAS = [
   { to: "/apps", label: "Aplikasi" },
-  { to: "/updates", label: "Update fitur" },
   { to: "/docs", label: "Knowledge" },
   { to: "/agent/config", label: "Pengaturan agent" },
-  { to: "/keys", label: "x-api-key" },
+  { to: "/keys", label: "Integration" },
   { to: "/config", label: "Konfigurasi SOAP" },
 ];
 
@@ -29,12 +28,12 @@ export default function Shell({ children, user, onLogout, chat = false }) {
   const setSessions = useChatStore((state) => state.setSessions);
   const openSession = useChatStore((state) => state.openSession);
   const newChat = useChatStore((state) => state.newChat);
-  const [extrasOpen, setExtrasOpen] = useState(() => isExtra(path));
+  const [extrasOpen, setExtrasOpen] = useState(false);
   const [navOpen, setNavOpen] = useState(false);
   const [narrow, setNarrow] = useState(false);
 
   useEffect(() => {
-    if (isExtra(path)) setExtrasOpen(true);
+    setExtrasOpen(false);
     setNavOpen(false);
   }, [path]);
 
@@ -47,13 +46,15 @@ export default function Shell({ children, user, onLogout, chat = false }) {
   }, []);
 
   useEffect(() => {
-    if (!navOpen) return undefined;
+    if (!navOpen && !extrasOpen) return undefined;
     const onKey = (event) => {
-      if (event.key === "Escape") setNavOpen(false);
+      if (event.key !== "Escape") return;
+      setNavOpen(false);
+      setExtrasOpen(false);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [navOpen]);
+  }, [navOpen, extrasOpen]);
 
   useEffect(() => {
     if (!user) {
@@ -115,6 +116,10 @@ export default function Shell({ children, user, onLogout, chat = false }) {
             alt="CSI WORK"
             className="h-9 w-auto max-h-9 max-w-[168px] object-contain object-left"
           />
+          <div>
+            <p className="text-xs text-ink-soft">CSI WORK</p>
+            <p className="text-sm font-bold text-ink">GTM Bot by CSI</p>
+          </div>
         </button>
         <button
           type="button"
@@ -159,36 +164,54 @@ export default function Shell({ children, user, onLogout, chat = false }) {
           ) : null}
         </div>
 
-        <div className="mt-2 flex min-h-0 flex-col gap-1.5 overflow-hidden border-t border-leaf/15 pt-2.5">
+        <div className="relative mt-2 flex shrink-0 flex-col gap-1.5 border-t border-leaf/15 pt-2.5">
+          {extrasOpen ? (
+            <>
+              <button
+                type="button"
+                aria-label="Tutup menu lainnya"
+                className="fixed inset-0 z-[45] border-0 bg-black/25 p-0"
+                onClick={() => setExtrasOpen(false)}
+              />
+              <div
+                role="dialog"
+                aria-label="Lainnya"
+                className="absolute right-0 bottom-[calc(100%+0.4rem)] left-0 z-50 overflow-hidden rounded-2xl border border-leaf/15 bg-white p-1.5 shadow-xl"
+              >
+                <nav className="grid gap-0.5">
+                  {EXTRAS.map((item) => {
+                    const on = path === item.to || path.startsWith(`${item.to}/`);
+                    return (
+                      <Link
+                        key={item.to}
+                        to={item.to}
+                        className={cx(
+                          "rounded-xl px-3 py-2.5 text-[0.9rem]",
+                          on ? "bg-leaf/10 font-medium text-ink" : "text-ink hover:bg-leaf/10",
+                        )}
+                        onClick={() => setExtrasOpen(false)}
+                      >
+                        {item.label}
+                      </Link>
+                    );
+                  })}
+                </nav>
+              </div>
+            </>
+          ) : null}
           <button
             type="button"
+            aria-expanded={extrasOpen}
+            aria-haspopup="dialog"
             className={cx(
-              "w-full rounded-[0.65rem] border-0 bg-transparent px-2.5 py-1.5 text-left text-[0.82rem] text-ink-soft",
+              "w-full rounded-[0.65rem] border-0 bg-transparent px-2.5 py-2 text-left text-[0.86rem] font-medium text-ink-soft hover:bg-leaf/10 hover:text-ink",
               extrasOpen && "bg-leaf/10 text-ink",
+              isExtra(path) && "text-ink",
             )}
             onClick={() => setExtrasOpen((open) => !open)}
           >
             Lainnya
           </button>
-          {extrasOpen ? (
-            <nav className="grid min-h-0 content-start gap-0.5 overflow-auto">
-              {EXTRAS.map((item) => {
-                const on = path === item.to || path.startsWith(`${item.to}/`);
-                return (
-                  <Link
-                    key={item.to}
-                    to={item.to}
-                    className={cx(
-                      "rounded-[0.55rem] px-2.5 py-1.5 pl-4 text-[0.86rem]",
-                      on ? "bg-leaf/10 font-medium text-ink" : "text-ink-soft hover:bg-leaf/10 hover:text-ink",
-                    )}
-                  >
-                    {item.label}
-                  </Link>
-                );
-              })}
-            </nav>
-          ) : null}
           {user ? (
             <div className="flex shrink-0 items-center justify-between gap-2 px-1.5 pt-1 text-[0.8rem] text-ink-soft">
               <div className="min-w-0 truncate">

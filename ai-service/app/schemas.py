@@ -67,9 +67,12 @@ class TurnRequest(BaseModel):
     customer_id: str | None = None
     model_mode: ModelMode = "pas"
     visibility: Literal["public", "internal"] | None = None
+    tools_strict: bool = Field(default=False, alias="toolsStrict")
     tool_callback_url: str | None = None
     memory_window: int = Field(default=12, ge=2, le=40)
     llm: LlmOverride | None = None
+
+    model_config = {"populate_by_name": True}
 
     @field_validator("message")
     @classmethod

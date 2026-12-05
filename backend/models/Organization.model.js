@@ -128,7 +128,12 @@ const organizationSchema = new mongoose.Schema(
     SOAP_INVENTORY_SOAPACTION: String,
     SOAP_INVENTORY_XMLNS: String,
 
-    // ini refrensi 
+    // ini untuk get item dimension
+    SOAP_ITEM_DIMENSION_URL: String,
+    SOAP_ITEM_DIMENSION_USERNAME: String,
+    SOAP_ITEM_DIMENSION_PASSWORD: String,
+    SOAP_ITEM_DIMENSION_SOAPACTION: String,
+    SOAP_ITEM_DIMENSION_XMLNS: String,
 
     //END SOAP---------------
   },

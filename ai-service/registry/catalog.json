@@ -29,6 +29,21 @@
           }
         },
         {
+          "name": "product_availability",
+          "kind": "http",
+          "method": "POST",
+          "path": "/api/v1/apps/midcsi/tools/product_availability",
+          "description": "Ketersediaan kasar: available atau unavailable. Jangan menyebut angka stok.",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "no": { "type": "string" },
+              "organization": { "type": "string", "enum": ["csi", "ril"] }
+            },
+            "required": ["no"]
+          }
+        },
+        {
           "name": "product_detail",
           "kind": "http",
           "method": "POST",
@@ -164,16 +179,6 @@
               "limit": { "type": "number" }
             },
             "required": ["collection"]
-          }
-        },
-        {
-          "name": "search_knowledge",
-          "kind": "qdrant",
-          "description": "Knowledge Hub RAG: prosedur, teknikal, CSV (aset, email, NPWP, BCC, non-PKP, acquisition_date). Wajib bila ada alamat email atau field sheet Hub — bukan customer_lookup/search_products.",
-          "parameters": {
-            "type": "object",
-            "properties": { "q": { "type": "string" } },
-            "required": ["q"]
           }
         },
         {
@@ -372,10 +377,22 @@
     {
       "id": "csi-hub",
       "title": "csi hub",
-      "enabled": false,
-      "default_base_url": "https://s-bit2.muara.co.id/project-library",
+      "enabled": true,
+      "default_base_url": "",
       "wave": 0,
-      "note": "Klien chat + katalog. Bukan host tool bisnis. Docs/RAG lewat midcsi + Qdrant."
+      "note": "Knowledge RAG. Bukan app bisnis ke-17. Sumber di chat = Knowledge.",
+      "tools": [
+        {
+          "name": "search_knowledge",
+          "kind": "qdrant",
+          "description": "Knowledge Hub RAG: prosedur, teknikal, CSV (aset, email, NPWP, BCC, non-PKP, acquisition_date). Wajib bila ada alamat email atau field sheet Hub — bukan customer_lookup/search_products.",
+          "parameters": {
+            "type": "object",
+            "properties": { "q": { "type": "string" } },
+            "required": ["q"]
+          }
+        }
+      ]
     }
   ]
 }

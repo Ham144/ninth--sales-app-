@@ -43,7 +43,6 @@ export const APP_ADVISOR_METADATA = {
     useCases: ["melayani transaksi penjualan di outlet", "mengelola promo dan diskon POS"],
     audiences: ["kasir", "outlet", "admin POS"],
     keywords: ["pos", "kasir", "outlet", "penjualan", "promo", "diskon"],
-    updateAliases: ["pos", "catur point of sale"],
   },
   "csi-super-pos": {
     capabilities: ["point of sale"],
@@ -75,28 +74,24 @@ export const APP_ADVISOR_METADATA = {
     audiences: ["sales", "telesales"],
     keywords: ["s-bit", "sbit", "buat so", "buat sales order", "membuat so", "sales order", "so", "sfa"],
     limitations: ["satu-satunya aplikasi untuk membuat sales order baru"],
-    updateAliases: ["s-bit"],
   },
   "petty-cash": {
     capabilities: ["mencatat kas kecil gudang", "memantau arus kas kecil"],
     useCases: ["mencatat pemasukan dan pengeluaran petty cash warehouse"],
     audiences: ["gudang", "kasir", "admin"],
     keywords: ["petty cash", "kas kecil", "cashflow", "pengeluaran", "warehouse"],
-    updateAliases: ["petty-cash", "petty cash"],
   },
   antrian: {
     capabilities: ["mengelola antrian gudang"],
     useCases: ["melihat atau mengatur antrean layanan gudang"],
     audiences: ["gudang"],
     keywords: ["antrian", "antrean", "gudang", "jadwal"],
-    updateAliases: ["fix antrian", "antrian gudang"],
   },
   "stok-opname": {
     capabilities: ["mencatat stok opname", "membandingkan hasil hitung stok"],
     useCases: ["melakukan dan memeriksa hasil stok opname gudang"],
     audiences: ["gudang", "inventory"],
     keywords: ["stok opname", "stock opname", "hitung stok", "selisih stok"],
-    updateAliases: ["stok-opname", "stok opname"],
   },
   "bukti-scan": {
     capabilities: ["menyimpan bukti scan"],
@@ -104,7 +99,6 @@ export const APP_ADVISOR_METADATA = {
     audiences: ["staf CSI"],
     keywords: ["bukti scan", "buktiscan", "dokumen scan", "arsip"],
     limitations: ["khusus Catur Sukses Internasional"],
-    updateAliases: ["BuktiScan", "bukti-scan"],
   },
   "n8n-email-formater": {
     capabilities: ["format email", "format faktur melalui workflow"],
@@ -123,7 +117,6 @@ export const APP_ADVISOR_METADATA = {
     useCases: ["menemukan aplikasi dan informasi sistem CSI"],
     audiences: ["staf", "IT"],
     keywords: ["system hub", "project library", "daftar aplikasi", "dokumentasi"],
-    updateAliases: ["project library", "csi hub"],
   },
   "midcsi-so": {
     capabilities: [
@@ -159,7 +152,7 @@ export const APP_ADVISOR_METADATA = {
     ],
     limitations: [
       "bukan tempat membuat sales order; SO baru dibuat di s-bit",
-      "Hanya IT yang menyimpan dokumentasi. Update fitur bukan editor dokumentasi.",
+      "Hanya IT yang menyimpan dokumentasi di Knowledge.",
     ],
   },
   midcsi: {
@@ -196,7 +189,7 @@ export const APP_ADVISOR_METADATA = {
     ],
     limitations: [
       "bukan tempat membuat sales order; SO baru dibuat di s-bit",
-      "Hanya IT yang menyimpan dokumentasi. Update fitur bukan editor dokumentasi.",
+      "Hanya IT yang menyimpan dokumentasi di Knowledge.",
     ],
   },
 };

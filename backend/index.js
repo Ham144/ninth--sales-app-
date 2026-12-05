@@ -57,9 +57,25 @@ const app = express();
 app.use(express.json({ limit: "20mb" }));
 app.use(express.urlencoded({ extended: true, limit: "20mb" }));
 app.use(cookieParser());
+async function corsOriginAllowed(origin) {
+  if (!origin) return true;
+  if (corsOrigin.includes(origin)) return true;
+  try {
+    const IntegrationKeyModel = (await import("./models/IntegrationKey.model.js")).default;
+    return Boolean(await IntegrationKeyModel.exists({ status: "active", allowedOrigins: origin }));
+  } catch {
+    return false;
+  }
+}
+
 app.use(
   cors({
-    origin: corsOrigin,
+    origin: (origin, callback) => {
+      if (!origin) return callback(null, true);
+      corsOriginAllowed(origin)
+        .then((ok) => callback(ok ? null : new Error("Origin tidak diizinkan"), ok ? origin : undefined))
+        .catch(() => callback(new Error("Origin tidak diizinkan")));
+    },
     credentials: true,
   }),
 );

@@ -62,8 +62,8 @@ def get_tool(name: str) -> tuple[AppDef, ToolDef] | None:
     return tool_map().get(name)
 
 
-def specs_for_turn(requested: list[str] | None) -> list[dict]:
-    """Hub may send a MIDCSI subset; other enabled apps stay on the turn."""
+def specs_for_turn(requested: list[str] | None, *, strict: bool = False) -> list[dict]:
+    """Hub may send a MIDCSI subset; other enabled apps stay on the turn unless strict."""
     catalog = openai_tool_specs()
     if not requested:
         return catalog
@@ -73,6 +73,10 @@ def specs_for_turn(requested: list[str] | None) -> list[dict]:
         name = spec["function"]["name"]
         pair = get_tool(name)
         if not pair:
+            continue
+        if strict:
+            if name in wanted:
+                out.append(spec)
             continue
         app, _ = pair
         if app.id == "midcsi":

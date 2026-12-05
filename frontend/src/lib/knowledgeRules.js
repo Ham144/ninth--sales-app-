@@ -6,7 +6,7 @@ export const MAX_KNOWLEDGE_IMPORT_BYTES = 8 * 1024 * 1024;
 export const TAG_OTHERS = "others";
 
 export const KNOWLEDGE_RULES = [
-  "Ini korpus curated untuk AI staf — bukan data lake. Jangan dump arsip besar / 300GB.",
+  "Halaman ini korpus RAG (di-embed ke Qdrant). Data lake = penyimpanan mentah terpisah; jangan dump arsip besar ke sini.",
   "Satu berkas = satu topik. Aplikasi + kategori custom boleh diisi otomatis saat impor, lalu dibetulkan.",
   "Tabel: CSV atau markdown table. PDF tabel sering hilang header↔nilai.",
   "XLSX belum didukung — export CSV dulu.",

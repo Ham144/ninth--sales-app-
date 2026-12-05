@@ -1,5 +1,4 @@
 import { Router } from "express";
-import HubUpdate from "../models/HubUpdate.model.js";
 import HubKnowledgeDoc from "../models/HubKnowledgeDoc.model.js";
 import HubApp from "../models/HubApp.model.js";
 import { seedHubKnowledgeIfEmpty } from "../utils/seedHubKnowledge.js";
@@ -105,7 +104,6 @@ router.post("/apps", ...writeGate, async (req, res) => {
       limitations: body.limitations || [],
       prerequisites: body.prerequisites || [],
       deepLinks: body.deepLinks || [],
-      updateAliases: body.updateAliases || [],
       support: body.support || "",
       authRequired: body.authRequired !== false,
       sortOrder: Number.isFinite(body.sortOrder) ? body.sortOrder : 0,
@@ -146,94 +144,6 @@ router.delete("/apps/:id", ...writeGate, async (req, res) => {
   try {
     const deleted = await HubApp.findOneAndDelete({ id: req.params.id });
     if (!deleted) return res.status(404).json({ message: "not found" });
-    return res.json({ message: "deleted" });
-  } catch (error) {
-    return res.status(500).json({ message: error.message });
-  }
-});
-
-// -------- Updates (changelog) --------
-router.get("/updates", async (req, res) => {
-  try {
-    await ensureSeed();
-    const { search = "", status = "all" } = req.query;
-    const query = {};
-    if (status && status !== "all") query.status = status;
-    if (search) {
-      query.$text = { $search: String(search) };
-    }
-    const data = await HubUpdate.find(query).sort({ createdAt: -1 }).lean();
-    return res.json({ message: "ok", data });
-  } catch (error) {
-    console.error(error);
-    return res.status(500).json({ message: error.message });
-  }
-});
-
-router.post("/updates", ...writeGate, async (req, res) => {
-  try {
-    const body = req.body || {};
-    if (!body.projectTitle || !body.task) {
-      return res.status(400).json({ message: "projectTitle dan task wajib" });
-    }
-    const created = await HubUpdate.create({
-      projectSlug: body.projectSlug || String(body.projectTitle).toLowerCase(),
-      projectTitle: body.projectTitle,
-      projectMatched: body.projectMatched !== false,
-      task: body.task,
-      status: body.status || "pending",
-      completedAt:
-        body.status === "done" ? body.completedAt || new Date() : null,
-      completedBy: body.completedBy || req.user?.username || null,
-    });
-    return res.status(201).json({ message: "created", data: created });
-  } catch (error) {
-    return res.status(500).json({ message: error.message });
-  }
-});
-
-router.post("/updates/bulk", ...writeGate, async (req, res) => {
-  try {
-    const rows = Array.isArray(req.body?.rows) ? req.body.rows : [];
-    if (!rows.length) {
-      return res.status(400).json({ message: "rows kosong" });
-    }
-    const docs = rows.map((row) => ({
-      projectSlug: (row.projectRaw || row.projectTitle || "").toLowerCase(),
-      projectTitle: row.projectRaw || row.projectTitle,
-      projectMatched: true,
-      task: row.task,
-      status: row.status || "pending",
-      completedAt: row.status === "done" ? new Date() : null,
-      completedBy: row.status === "done" ? req.user?.username || "hub" : null,
-    }));
-    const inserted = await HubUpdate.insertMany(docs);
-    return res.status(201).json({ message: "imported", data: inserted });
-  } catch (error) {
-    return res.status(500).json({ message: error.message });
-  }
-});
-
-router.patch("/updates/:id", ...writeGate, async (req, res) => {
-  try {
-    const patch = { ...req.body };
-    if (patch.status === "done" && !patch.completedAt) {
-      patch.completedAt = new Date();
-    }
-    const updated = await HubUpdate.findByIdAndUpdate(req.params.id, patch, {
-      new: true,
-      runValidators: true,
-    });
-    if (!updated) return res.status(404).json({ message: "not found" });
-    return res.json({ message: "updated", data: updated });
-  } catch (error) {
-    return res.status(500).json({ message: error.message });
-  }
-});
-
-router.delete("/updates/:id", ...writeGate, async (req, res) => {
-  try {
-    await HubUpdate.findByIdAndDelete(req.params.id);
     return res.json({ message: "deleted" });
   } catch (error) {
     return res.status(500).json({ message: error.message });

@@ -1,10 +1,28 @@
 from functools import lru_cache
+from pathlib import Path
+import os
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
+def resolve_env_file() -> Path:
+    override = os.environ.get("HUB_ENV_FILE", "").strip()
+    if override:
+        return Path(override)
+    here = Path(__file__).resolve()
+    candidates = [
+        here.parents[2] / "backend" / ".env",
+        here.parents[1].parent / "midcsi" / ".env",
+        Path("/home/ham/midcsi/.env"),
+    ]
+    for path in candidates:
+        if path.is_file():
+            return path
+    return candidates[0]
+
+
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_file=(".env", "../backend/.env"), extra="ignore")
+    model_config = SettingsConfigDict(env_file=resolve_env_file(), extra="ignore")
 
     qdrant_url: str = "http://127.0.0.1:6333"
     qdrant_collection: str = "hub_knowledge"

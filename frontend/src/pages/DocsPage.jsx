@@ -4,7 +4,7 @@ export default function DocsPage() {
   return (
     <BlogDocsPage
       heading="Knowledge"
-      description="Korpus curated untuk AI staf: prosedur, catatan teknis, dan tabel kecil. Bukan data lake — jangan dump arsip besar."
+      description="Lapisan RAG untuk copilot: SOP, catatan teknis, dan tabel kecil yang di-embed. Data lake adalah gudang mentah terpisah — jangan taruh arsip besar di sini."
     />
   );
 }

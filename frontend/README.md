@@ -16,7 +16,6 @@ Backend diproxy lewat `/api` → `VITE_PROXY_TARGET`.
 ## Halaman
 
 - `/` aplikasi + one-click login (redirect username/password)
-- `/updates` changelog fitur
 - `/docs` how to use
 - `/technical` docs teknikal
 - `/api-keys` x-api-key management

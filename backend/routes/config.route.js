@@ -1,6 +1,7 @@
 import { Router } from "express";
 import nodemailer from "nodemailer";
 import Org from "../models/Organization.model.js";
+import { runSoapProbe, SOAP_PROBES } from "../utils/soapProbe.js";
 import {
   ORG_CONFIG_PASSWORD_FIELDS,
   ORG_CONFIG_PUBLIC_SELECT,
@@ -102,6 +103,40 @@ router.post("/smtp/test", async (req, res) => {
   } catch (error) {
     return res.status(500).json({
       message: error?.message || "Uji SMTP gagal",
+    });
+  }
+});
+
+/** Call the saved (or unsaved form) SOAP endpoint and return the raw XML. */
+router.post("/soap/test", async (req, res) => {
+  try {
+    const service = String(req.body?.service || "").trim();
+    if (!SOAP_PROBES[service]) {
+      return res.status(400).json({ message: "Layanan SOAP tidak dikenal." });
+    }
+    const select = [
+      `${service}_URL`,
+      `${service}_USERNAME`,
+      `${service}_PASSWORD`,
+      `${service}_SOAPACTION`,
+      `${service}_XMLNS`,
+    ].join(" ");
+    const org = await Org.findById(req.user.org).select(select);
+    if (!org) {
+      return res.status(404).json({ message: "Organisasi tidak ditemukan." });
+    }
+
+    const result = await runSoapProbe(org, req.body || {});
+    const message = result.ok
+      ? `${result.service} menjawab HTTP ${result.statusCode}`
+      : result.fault
+        ? `${result.service} menjawab SOAP Fault (HTTP ${result.statusCode ?? "?"})`
+        : `${result.service} tidak OK (HTTP ${result.statusCode ?? "?"})`;
+
+    return res.json({ message, ...result });
+  } catch (error) {
+    return res.status(error.status || 500).json({
+      message: error?.message || "Uji SOAP gagal",
     });
   }
 });

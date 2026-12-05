@@ -4,7 +4,7 @@ export const openApi = {
     title: "CSI Agent Chat",
     version: "0.1.0",
     description:
-      "Chatbot internal & pengunjung e-commerce. x-api-key hanya untuk mint token di server. Browser memakai chat token.",
+      "Chat Hub staf (JWT demo) dan koneksi third-party (x-api-key → chatToken). Key membatasi tools. Browser tidak boleh memegang x-api-key.",
   },
   paths: {
     "/api/v1/agent/token": {

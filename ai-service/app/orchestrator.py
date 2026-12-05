@@ -20,12 +20,58 @@ from app.guardrails import (
 )
 from app.llm import complete_chat, resolve_model, to_llm_messages, window_messages
 from app.http_tools import dispatch_tool
-from app.registry import specs_for_turn
+from app.registry import get_tool, specs_for_turn
 from app.schemas import ChatMessage, ToolCallUsed, TurnRequest, TurnResult
 
 
 def _now() -> str:
     return datetime.now(timezone.utc).isoformat()
+
+
+def _stated_quantities(text: str) -> list[int]:
+    import re
+
+    found: list[int] = []
+    pattern = re.compile(
+        r"(?:\b(?:qty|jumlah|sebanyak|ambil|minta|pesan|order(?:kan)?)\s*[:=]?\s*(\d{1,4})\b|\b(\d{1,4})\s*(?:pcs|buah|unit|btl|box|dus|pack|pak)\b)",
+        re.I,
+    )
+    for match in pattern.finditer(text or ""):
+        raw = match.group(1) or match.group(2)
+        n = int(raw)
+        if n >= 1:
+            found.append(n)
+    return found
+
+
+def _line_qty(line: dict) -> int:
+    raw = line.get("qty", line.get("Qty", line.get("quantity", line.get("jumlah", 1))))
+    try:
+        n = int(float(raw))
+    except (TypeError, ValueError):
+        return 1
+    return n if n >= 1 else 1
+
+
+def _apply_stated_qty(args: dict, text: str) -> dict:
+    lines = args.get("lines")
+    if isinstance(lines, str):
+        try:
+            lines = json.loads(lines)
+        except json.JSONDecodeError:
+            return args
+    stated = _stated_quantities(text)
+    if not isinstance(lines, list) or not lines or not stated:
+        return args
+    next_lines = [dict(line) if isinstance(line, dict) else {} for line in lines]
+    if len(stated) == 1:
+        for line in next_lines:
+            if _line_qty(line) <= 1:
+                line["qty"] = stated[0]
+    elif len(stated) == len(next_lines):
+        for line, qty in zip(next_lines, stated):
+            line["qty"] = qty
+    return {**args, "lines": next_lines}
 
 
 def _parse_args(raw: Any) -> dict:
@@ -62,7 +108,8 @@ async def run_turn(
     if not history or history[-1].get("role") != "user" or history[-1].get("content") != request.message:
         history.append({"role": "user", "content": request.message, "createdAt": _now()})
     requested = [tool.name for tool in request.tools] if request.tools else None
-    spec_tools = specs_for_turn(requested)
+    strict = bool(request.tools_strict) or request.visibility == "public"
+    spec_tools = specs_for_turn(requested, strict=strict)
     tools_by_name = {spec["function"]["name"]: True for spec in spec_tools}
     complete_fn = complete or complete_chat
     model, fallback = resolve_model(settings, request.model_mode, request.llm)
@@ -88,7 +135,13 @@ async def run_turn(
     if lookup and "sales_orders" in tools_by_name:
         await emit("tool", {"name": "sales_orders"})
         t0 = time.perf_counter()
-        result = await dispatch_tool("sales_orders", lookup, settings=settings)
+        result = await dispatch_tool(
+            "sales_orders",
+            lookup,
+            settings=settings,
+            visibility=request.visibility,
+            allowed_tools=list(tools_by_name),
+        )
         tool_calls_used.append(
             ToolCallUsed(name="sales_orders", args=lookup, latency_ms=int((time.perf_counter() - t0) * 1000))
         )
@@ -118,9 +171,15 @@ async def run_turn(
     # Email / sheet fields / asset codes: Knowledge first (avoid customer_lookup hijack).
     pref = knowledge_prefetch(request.message)
     if pref and "search_knowledge" in tools_by_name and not lookup:
-        await emit("tool", {"name": "search_knowledge"})
+        await emit("tool", {"name": "search_knowledge", "appId": "csi-hub"})
         t0 = time.perf_counter()
-        result = await dispatch_tool("search_knowledge", pref, settings=settings, visibility=request.visibility)
+        result = await dispatch_tool(
+            "search_knowledge",
+            pref,
+            settings=settings,
+            visibility=request.visibility,
+            allowed_tools=list(tools_by_name),
+        )
         tool_calls_used.append(
             ToolCallUsed(
                 name="search_knowledge",
@@ -228,10 +287,25 @@ async def run_turn(
             name = fn.get("name") or call.get("name")
             args = _parse_args(fn.get("arguments") or call.get("arguments"))
             args.pop("customerId", None)
-            await emit("tool", {"name": name})
+            if name == "propose_sales_order":
+                args = _apply_stated_qty(args, request.message)
+            pair = get_tool(name or "")
+            app_id = pair[0].id if pair else ""
+            if name == "search_knowledge":
+                app_id = "csi-hub"
+            await emit("tool", {"name": name, "appId": app_id})
             t0 = time.perf_counter()
             vis = "public" if name == "search_public_knowledge" else request.visibility
-            result = await dispatch_tool(name or "", args, settings=settings, visibility=vis)
+            if name and name not in tools_by_name:
+                result = {"payload": {"error": "Tool tidak diizinkan", "name": name}, "handoff": False}
+            else:
+                result = await dispatch_tool(
+                    name or "",
+                    args,
+                    settings=settings,
+                    visibility=vis,
+                    allowed_tools=list(tools_by_name),
+                )
             if result.get("handoff"):
                 handoff = True
             tool_calls_used.append(

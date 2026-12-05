@@ -8,12 +8,9 @@ FRONTEND_DIR="$REPO_ROOT/frontend"
 
 echo "🚀 Memulai Deployment midcsi (+ System Hub) ke 192.168.169.3..."
 
-# PRODUCTION_SERVER="192.168.169.3"
+PRODUCTION_SERVER="192.168.169.3"
 SSH_USER="ham"
-# REMOTE_DIR="/home/ham/midcsi"
-
-return 0 
-# jangan deploy dulu ke midcsi. ini perubahan besar
+REMOTE_DIR="/home/ham/midcsi"
 
 # Prompt password SSH jika belum diset
 if [ -z "$SSHPASS" ]; then
@@ -36,35 +33,52 @@ if [ ! -f "$SCRIPT_DIR/public/index.html" ]; then
   exit 1
 fi
 
-echo "📦 1. Mentransfer backend + public ke $PRODUCTION_SERVER..."
+echo "📦 1. Mentransfer backend + public + ai-service ke $PRODUCTION_SERVER..."
 
-# Mentransfer file dan folder satu per satu secara spesifik
+# Node Hub (tanpa .env)
 sshpass -e rsync -azP --delete \
   -e "ssh -o StrictHostKeyChecking=no" \
-  middlewares models routes utils public data \
-  index.js package.json package-lock.json \
+  agent middlewares models routes utils public data \
+  index.js xml.js package.json package-lock.json \
   $SSH_USER@$PRODUCTION_SERVER:$REMOTE_DIR/
+
+# Python otak, satu VPS. Jangan kirim .venv / .env
+sshpass -e rsync -azP --delete \
+  --exclude .venv --exclude .env --exclude .env.* --exclude __pycache__ --exclude .pytest_cache \
+  -e "ssh -o StrictHostKeyChecking=no" \
+  "$REPO_ROOT/ai-service/" \
+  $SSH_USER@$PRODUCTION_SERVER:/home/ham/ai-service/
 
 echo "⚙️ 2. Menjalankan perintah di server..."
 
-# Menjalankan perintah remote SSH
 sshpass -e ssh -T -o StrictHostKeyChecking=no $SSH_USER@$PRODUCTION_SERVER << 'EOF'
   set -e
 
-  # Load NVM & npm  Environment
   export NVM_DIR="$HOME/.nvm"
   [ -s "$NVM_DIR/nvm.sh" ] && \. "$NVM_DIR/nvm.sh"
 
   cd /home/ham/midcsi
-
-  # Menggunakan npm sesuai dengan environment server
   npm install --legacy-peer-deps
-
-  # Restart PM2
   pm2 restart backend
-  pm2 logs --lines 30
 
+  cd /home/ham/ai-service
+  if [ ! -x .venv/bin/python ]; then
+    python3 -m venv .venv
+  fi
+  . .venv/bin/activate
+  pip install -e .
+  export HUB_ENV_FILE=/home/ham/midcsi/.env
+  if pm2 describe ai-service >/dev/null 2>&1; then
+    HUB_ENV_FILE=/home/ham/midcsi/.env pm2 restart ai-service --update-env
+  else
+    HUB_ENV_FILE=/home/ham/midcsi/.env pm2 start .venv/bin/uvicorn --name ai-service \
+      --cwd /home/ham/ai-service --update-env -- \
+      app.main:app --host 127.0.0.1 --port 7080
+  fi
+
+  pm2 logs --lines 20
 EOF
 
-echo "✅ Deployment backend + System Hub selesai!"
+echo "✅ Deployment backend + ai-service + System Hub selesai (satu VPS)."
 echo "   UI: http://$PRODUCTION_SERVER:<PORT>/  (PORT dari .env server)"
+echo "   AI: HUB_ENV_FILE=/home/ham/midcsi/.env  (jangan .env di ai-service)"

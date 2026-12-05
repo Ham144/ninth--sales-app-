@@ -31,7 +31,7 @@ export function navigate(to) {
   window.dispatchEvent(new PopStateEvent("popstate"));
 }
 
-export function Link({ to, children, className = "", exact = false }) {
+export function Link({ to, children, className = "", exact = false, onClick }) {
   const { path } = useRoute();
   const targetPath = to.split("?")[0];
   const active = exact
@@ -43,6 +43,7 @@ export function Link({ to, children, className = "", exact = false }) {
       className={`${className}${active ? " active" : ""}`}
       onClick={(e) => {
         e.preventDefault();
+        onClick?.(e);
         navigate(to);
       }}
     >

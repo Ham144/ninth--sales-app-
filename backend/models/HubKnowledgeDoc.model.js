@@ -1,8 +1,8 @@
 import mongoose from "mongoose";
 
 /**
- * Curated knowledge corpus for Hub + staff agent RAG.
- * Not a data lake: keep documents topic-sized; large dumps belong elsewhere.
+ * Curated RAG corpus for Hub + staff agent.
+ * Keep documents topic-sized. Raw archives belong in a data lake, not here.
  * `content` is canonical; `chunks` + embeddings sync to Qdrant when configured.
  */
 const chunkSchema = new mongoose.Schema(

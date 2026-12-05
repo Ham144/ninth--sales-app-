@@ -16,7 +16,7 @@ def test_catalog_enables_midcsi_and_petty_cash():
     assert "catur-pos" in ids
     assert "s-bit" in ids
     enabled = {app.id for app in enabled_apps()}
-    assert enabled == {"midcsi", "petty-cash"}
+    assert enabled == {"midcsi", "petty-cash", "csi-hub"}
 
 
 def test_midcsi_search_products_is_http_path():
@@ -32,6 +32,10 @@ def test_midcsi_search_products_is_http_path():
     assert hub_query[0].id == "midcsi"
     assert hub_query[1].path.endswith("/hub_data_query")
     assert hub_query[1].kind == "http"
+    knowledge = get_tool("search_knowledge")
+    assert knowledge
+    assert knowledge[0].id == "csi-hub"
+    assert knowledge[1].kind == "qdrant"
 
 
 def test_petty_cash_tools_hit_nest_not_hub():
@@ -59,6 +63,15 @@ def test_hub_midcsi_subset_keeps_petty_cash_tools():
     assert "product_detail" not in names
     assert "petty_cash_warehouses" in names
     assert "petty_cash_logs" in names
+
+
+def test_strict_turn_drops_other_apps():
+    names = {spec["function"]["name"] for spec in specs_for_turn(["search_products"], strict=True)}
+    assert "search_products" in names
+    assert "petty_cash_warehouses" not in names
+    avail = {spec["function"]["name"] for spec in specs_for_turn(["product_availability"], strict=True)}
+    assert "product_availability" in avail
+    assert "search_products" not in avail
 
 
 def test_http_path_cannot_escape_origin():

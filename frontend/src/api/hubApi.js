@@ -1,18 +1,6 @@
 import { http } from "./http";
 
 export const hubApi = {
-  listUpdates: ({ search = "", status = "all" } = {}) => {
-    const params = new URLSearchParams();
-    if (search) params.set("search", search);
-    if (status) params.set("status", status);
-    const qs = params.toString();
-    return http(`/api/v1/hub/updates${qs ? `?${qs}` : ""}`);
-  },
-  createUpdate: (body) => http("/api/v1/hub/updates", { method: "POST", body }),
-  bulkUpdates: (rows) =>
-    http("/api/v1/hub/updates/bulk", { method: "POST", body: { rows } }),
-  patchUpdate: (id, body) =>
-    http(`/api/v1/hub/updates/${id}`, { method: "PATCH", body }),
   listDocs: ({ docType, search = "", tag, appId } = {}) => {
     const params = new URLSearchParams();
     if (docType) params.set("docType", docType);

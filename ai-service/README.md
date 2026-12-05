@@ -8,7 +8,7 @@ The Node hub (`backend/agent/`) still owns JWT, chat sessions, Mongo product/cus
 python3 -m venv .venv
 . .venv/bin/activate
 pip install -e ".[dev]"
-cp .env.example .env
+# Isi LLM_*, QDRANT_*, AI_SERVICE_KEY, MIDCSI_BASE_URL, PETTY_CASH_BASE_URL di backend/.env
 uvicorn app.main:app --host 127.0.0.1 --port 7080
 ```
 

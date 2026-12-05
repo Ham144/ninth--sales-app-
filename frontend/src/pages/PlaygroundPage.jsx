@@ -14,7 +14,6 @@ const PROMPTS = [
   "apa aplikasi pembuat SO",
   "Customer dengan piutang terbesar",
   "tolong cek invoice ini",
-  "Apa update terbaru aplikasi CSI super pos",
   "mau mencatat barang masuk dari invoice RIL, pakai aplikasi apa",
   "cara buat promo di app csi super pos",
   "cara menggunakan stok opname gimana",
@@ -28,17 +27,51 @@ const TOOL_LABEL = {
   overdue_lookup: "Membaca piutang",
   sales_orders: "Membaca sales order",
   hub_apps: "Mencari aplikasi dan panduan",
+  hub_data_query: "Membaca data Hub",
   list_locations: "Membuka daftar lokasi",
   search_knowledge: "Membaca panduan internal",
   propose_sales_order: "Menyiapkan draf sales order",
+  request_human: "Minta bantuan manusia",
+  petty_cash_warehouses: "Membaca gudang kas kecil",
+  petty_cash_logs: "Membaca jurnal kas kecil",
+  petty_cash_analytics: "Membaca ringkasan kas kecil",
+  petty_cash_categories: "Membaca kategori kas kecil",
+  petty_cash_budget: "Membaca budget kas kecil",
 };
 
-const STATUS_LABEL = {
-  done: "selesai",
-  pending: "pending",
-  failed: "gagal",
-  cancelled: "batal",
-};
+function sourceAppId(row) {
+  if (row?.name === "search_knowledge") return "csi-hub";
+  return String(row?.appId || "").trim();
+}
+
+function listTools(rows) {
+  const out = [];
+  const seen = new Set();
+  for (const row of rows || []) {
+    const name = String(row.name || "").trim();
+    if (!name || name === "prepare") continue;
+    const appId = sourceAppId(row);
+    const key = `${appId}::${name}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push({ appId, name });
+  }
+  return out;
+}
+
+function appById(apps, id) {
+  if (!id) return null;
+  const aliases = {
+    midcsi: ["midcsi", "midcsi-so", "csi-hub"],
+    "midcsi-so": ["midcsi-so", "midcsi", "csi-hub"],
+    "csi-hub": ["csi-hub", "midcsi", "midcsi-so"],
+  };
+  for (const key of aliases[id] || [id]) {
+    const hit = apps.find((app) => app.id === key);
+    if (hit) return hit;
+  }
+  return { id, title: id, url: "", iconUrl: null };
+}
 
 function presentReply(text) {
   return String(text || "")
@@ -59,65 +92,83 @@ function plainPreview(text) {
     .slice(0, 90);
 }
 
-function ToolIcon({ name }) {
-  const common = {
-    viewBox: "0 0 16 16",
-    width: "15",
-    height: "15",
-    fill: "none",
-    stroke: "currentColor",
-    strokeWidth: "1.4",
-    strokeLinecap: "round",
-    strokeLinejoin: "round",
-    "aria-hidden": "true",
-  };
-  if (name === "search_products" || name === "customer_lookup") {
-    return (
-      <svg {...common}>
-        <circle cx="7" cy="7" r="4.2" />
-        <path d="M10.2 10.2 13 13" />
-      </svg>
-    );
-  }
-  if (name === "stock_by_location" || name === "list_locations") {
-    return (
-      <svg {...common}>
-        <path d="M8 1.6 13.2 4.2 8 6.8 2.8 4.2 8 1.6Z" />
-        <path d="M2.8 4.2v7.2L8 14.2l5.2-2.8V4.2" />
-        <path d="M8 6.8v7.4" />
-      </svg>
-    );
-  }
-  if (name === "overdue_lookup" || name === "sales_orders") {
-    return (
-      <svg {...common}>
-        <path d="M4 2.2h6.2L13 5v8.8H4V2.2Z" />
-        <path d="M10.2 2.2V5H13" />
-        <path d="M6 8.2h5M6 10.6h3.4" />
-      </svg>
-    );
-  }
-  if (name === "search_knowledge" || name === "product_detail") {
-    return (
-      <svg {...common}>
-        <path d="M3 2.4h7.2A2.2 2.2 0 0 1 12.4 4.6V14H5.2A2.2 2.2 0 0 1 3 11.8V2.4Z" />
-        <path d="M6 5.4h4.2M6 8h4.2" />
-      </svg>
-    );
-  }
-  return (
-    <svg {...common}>
-      <circle cx="8" cy="8" r="5.2" />
-      <path d="M8 5.2v3.1l2 1.2" />
-    </svg>
-  );
-}
-
 function greet(name) {
   const hour = new Date().getHours();
   const hello =
     hour < 11 ? "Selamat pagi" : hour < 15 ? "Selamat siang" : hour < 18 ? "Selamat sore" : "Selamat malam";
   return name ? `${hello}, ${name}` : hello;
+}
+
+function ToolSourcePanel({ rows, apps, live, onOpen }) {
+  const [openAll, setOpenAll] = useState(false);
+  const cards = listTools(rows).map((row) => {
+    const knowledge = row.name === "search_knowledge";
+    const app = appById(apps, knowledge ? "csi-hub" : row.appId) || {
+      id: row.appId,
+      title: row.appId || "Hub",
+      url: "",
+      iconUrl: null,
+    };
+    return {
+      key: `${row.appId}-${row.name}`,
+      tool: TOOL_LABEL[row.name] || row.name,
+      source: knowledge ? "Knowledge" : app.title || "Hub",
+      url: knowledge ? "/docs" : app.url,
+      iconUrl: app.iconUrl,
+    };
+  });
+  if (live && !cards.length) {
+    return (
+      <div className="rounded-2xl border border-leaf/15 bg-white px-3 py-3 text-sm text-ink-soft shadow-sm">
+        <p className="mb-2 text-[0.7rem] font-semibold tracking-wide text-ink-soft uppercase">Tool & sumber</p>
+        <span className="tool-spin mr-2 inline-block align-middle" />
+        Menjalankan tool
+      </div>
+    );
+  }
+  if (!cards.length) return null;
+  const shown = openAll ? cards : cards.slice(0, 4);
+  return (
+    <div className="overflow-hidden rounded-2xl border border-leaf/15 bg-white shadow-sm" aria-label="Tool dan sumber">
+      <p className="border-b border-leaf/10 px-3 py-2 text-[0.7rem] font-semibold tracking-wide text-ink-soft uppercase">
+        Tool & sumber
+      </p>
+      {shown.map((card) => (
+        <button
+          key={card.key}
+          type="button"
+          className="flex w-full items-start gap-3 border-b border-leaf/10 px-3 py-3 text-left last:border-0 hover:bg-paper/80"
+          onClick={() => card.url && onOpen(card.url)}
+        >
+          <div className="min-w-0 flex-1">
+            <p className="flex items-center gap-1.5 text-xs text-ink-soft">
+              {card.iconUrl ? (
+                <img className="h-3.5 w-3.5 rounded-full object-cover" src={card.iconUrl} alt="" />
+              ) : null}
+              <span className="truncate">Sumber · {card.source}</span>
+            </p>
+            <p className="mt-1 text-sm font-semibold leading-snug text-ink">{card.tool}</p>
+          </div>
+          {card.iconUrl ? (
+            <img className="h-12 w-12 shrink-0 rounded-xl object-cover" src={card.iconUrl} alt="" />
+          ) : (
+            <span className="grid h-12 w-12 shrink-0 place-items-center rounded-xl bg-paper font-display text-lg text-leaf-deep">
+              {String(card.source || "?").slice(0, 1).toUpperCase()}
+            </span>
+          )}
+        </button>
+      ))}
+      {cards.length > 4 ? (
+        <button
+          type="button"
+          className="w-full py-2.5 text-center text-sm font-medium text-ink-soft hover:bg-paper"
+          onClick={() => setOpenAll((value) => !value)}
+        >
+          {openAll ? "Sembunyikan" : "Tampilkan semua"}
+        </button>
+      ) : null}
+    </div>
+  );
 }
 
 function AppGlyph({ app }) {
@@ -136,7 +187,6 @@ export default function PlaygroundPage() {
   const activeId = useChatStore((state) => state.activeId);
   const nonce = useChatStore((state) => state.nonce);
   const [apps, setApps] = useState([]);
-  // const [updates, setUpdates] = useState([]);
   const [messages, setMessages] = useState([]);
   const [sessionId, setSessionId] = useState("");
   const [input, setInput] = useState("");
@@ -154,16 +204,12 @@ export default function PlaygroundPage() {
 
   useEffect(() => {
     let cancel = false;
-    Promise.all([
-      hubApi.listApps().catch(() => ({ data: [] })),
-      // hubApi.listUpdates().catch(() => ({ data: [] })),
-    ]).then(([appRes]) => {
-      if (cancel) return;
-      setApps((appRes?.data || []).filter((app) => app.active !== false && app.url));
-      // setUpdates(
-      //   (updateRes?.data || []).filter((entry) => !["pending", "failed"].includes(entry.status)).slice(0, 12),
-      // );
-    });
+    hubApi.listApps()
+      .catch(() => ({ data: [] }))
+      .then((appRes) => {
+        if (cancel) return;
+        setApps((appRes?.data || []).filter((app) => app.active !== false && app.url));
+      });
     return () => {
       cancel = true;
     };
@@ -294,6 +340,7 @@ export default function PlaygroundPage() {
       const decoder = new TextDecoder();
       let buffer = "";
       let draft = "";
+      const toolTrace = [];
       while (true) {
         const { value, done } = await reader.read();
         if (done) break;
@@ -307,7 +354,8 @@ export default function PlaygroundPage() {
           if (!dataLine) continue;
           const data = JSON.parse(dataLine);
           if (eventName === "tool") {
-            setToolsUsed((names) => [...names, data.name].filter(Boolean));
+            toolTrace.push({ name: data.name, appId: data.appId || "" });
+            setToolsUsed(toolTrace.filter((row) => row.name));
           }
           if (eventName === "token") {
             draft += data.text || "";
@@ -335,14 +383,16 @@ export default function PlaygroundPage() {
               const next = [...rows];
               const last = next[next.length - 1];
               const action = data.action || null;
+              const sources = listTools(toolTrace);
               if (last?.role === "assistant") {
                 next[next.length - 1] = {
                   role: "assistant",
                   content: data.reply || last.content,
                   action,
+                  sources,
                 };
               } else if (data.reply || action) {
-                next.push({ role: "assistant", content: data.reply || "", action });
+                next.push({ role: "assistant", content: data.reply || "", action, sources });
               }
               return next;
             });
@@ -377,27 +427,13 @@ export default function PlaygroundPage() {
 
   const empty = messages.length === 0;
   const name = user?.name || user?.username || "";
+  const lastAssistant = messages.findLast((row) => row.role === "assistant");
+  const sourceRows = busy ? toolsUsed : lastAssistant?.sources || [];
 
   const openApp = (url) => window.open(url, "_blank", "noopener,noreferrer");
 
   return (
     <div className="flex h-full min-h-0 w-full min-w-0 flex-col">
-      {!empty && apps.length > 0 && (
-        <div className="flex shrink-0 gap-2 overflow-x-auto border-b border-leaf/10 bg-white/70 px-4 py-2" aria-label="Aplikasi">
-          {apps.map((app) => (
-            <button
-              key={app.id}
-              type="button"
-              title={app.description || app.title}
-              className="inline-flex shrink-0 items-center gap-2 rounded-full border border-leaf/15 bg-white px-2.5 py-1 text-sm text-ink"
-              onClick={() => openApp(app.url)}
-            >
-              <AppGlyph app={app} />
-              <span>{app.title}</span>
-            </button>
-          ))}
-        </div>
-      )}
       <div className={`min-h-0 flex-1 overflow-y-auto${empty ? "" : " thread live"}`}>
         {empty ? (
           <div className="mx-auto flex w-full max-w-2xl flex-col px-6 py-10">
@@ -426,12 +462,12 @@ export default function PlaygroundPage() {
                   <h2 className="m-0 font-sans text-xs font-bold tracking-wide text-ink-soft uppercase">
                     Aplikasi
                   </h2>
-                  <button type="button" className="text-sm text-leaf-deep" onClick={() => navigate("/apps")}>
-                    Semua
+                  <button type="button" className="text-sm text-leaf-deep underline" onClick={() => navigate("/apps")}>
+                    Lihat semua aplikasi terhubung
                   </button>
                 </div>
                 <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                  {apps.slice(0, 8).map((app) => (
+                  {apps.map((app) => (
                     <button
                       key={app.id}
                       type="button"
@@ -448,95 +484,25 @@ export default function PlaygroundPage() {
                 </div>
               </div>
             )}
-            {/* {updates.length > 0 && (
-              <div className="welcome-block">
-                <div className="welcome-label">
-                  <h2>Cek update terbaru aplikasi CSI&RIL</h2>
-                  <button type="button" className="text-link" onClick={() => navigate("/updates")}>
-                    Semua update
-                  </button>
-                </div>
-                <div className="news-list">
-                  {updates.map((entry, index) => (
-                    <button
-                      key={entry.id || entry._id}
-                      type="button"
-                      className="news-line"
-                      onClick={() => navigate("/updates")}
-                    >
-                      <span className="news-rank">{index + 1}.</span>
-                      <strong>{entry.projectTitle}</strong>
-                      <span className="news-task">{entry.task}</span>
-                      <span className={`news-status status-${entry.status || "pending"}`}>
-                        {STATUS_LABEL[entry.status] || entry.status}
-                      </span>
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )} */}
           </div>
         ) : (
-          <>
-          <div className="thread-spacer" />
-          <div className="thread-col">
-            {messages.map((item, index) => {
-              if (item.role === "assistant" && !item.pending && !presentReply(item.content) && !item.action) return null;
-              const latestUser = messages.findLastIndex((row) => row.role === "user");
-              const showSteps = busy && item.role === "user" && index === latestUser;
-              const lastAssistant = messages.findLast((row) => row.role === "assistant");
-              const waitingOnTools =
-                Boolean(lastAssistant?.pending) && !String(lastAssistant?.content || "").trim();
-              const steps = toolsUsed.length ? toolsUsed : ["prepare"];
-              return (
-                <div key={`${item.role}-${index}`}>
-                  <div className={`turn ${item.role}`}>
-                    {item.role === "assistant" ? (
-                      <span className="mt-0.5 grid h-7 w-7 shrink-0 place-items-center rounded-full bg-leaf text-[11px] font-bold text-white" aria-hidden="true">
-                        C
-                      </span>
-                    ) : null}
-                    <div
-                      className={`chat-bubble ${item.role}${item.pending ? " pending" : ""}${
-                        item.role === "assistant" && pinned && presentReply(item.content) === pinned ? " pinned" : ""
-                      }`}
-                    >
-                      {item.role === "assistant" && item.pending && !String(item.content || "").trim() ? (
-                        <span className="thinking" aria-label="Menyusun jawaban">
-                          <span />
-                          <span />
-                          <span />
-                        </span>
-                      ) : item.role === "assistant" ? (
-                        <>
-                          {item.action?.kind === "sales_order_draft"
-                            ? null
-                            : presentReply(item.content)
-                              ? renderReply(presentReply(item.content))
-                              : null}
-                          {item.action?.kind === "sales_order_draft" ? (
-                            <SalesOrderDraft
-                              action={item.action}
-                              disabled={busy}
-                              onOutcome={(result) => {
-                                if (result?.ok) return;
-                                setMessages((rows) => [
-                                  ...rows,
-                                  {
-                                    role: "assistant",
-                                    content: result.message || "Sales order tidak terkirim. Hubungi tim terkait.",
-                                  },
-                                ]);
-                              }}
-                            />
-                          ) : null}
-                        </>
-                      ) : (
-                        item.content
-                      )}
-                      {item.pending && String(item.content || "").trim() ? <span className="caret" /> : null}
+          <div className="w-full px-4 py-6 sm:px-6 lg:px-10 xl:px-14">
+          <div className="grid w-full max-w-5xl grid-cols-1 items-start gap-8 lg:grid-cols-[minmax(0,1fr)_18rem]">
+            <div className="min-w-0 space-y-5">
+              {messages.map((item, index) => {
+                if (item.role === "assistant" && !item.pending && !presentReply(item.content) && !item.action) return null;
+                if (item.role === "user") {
+                  return (
+                    <div key={`${item.role}-${index}`} className="flex justify-end">
+                      <div className="max-w-[min(100%,28rem)] rounded-2xl bg-leaf/10 px-3.5 py-2 text-sm text-ink">
+                        {item.content}
+                      </div>
                     </div>
-                    {item.role === "assistant" && !item.pending ? (
+                  );
+                }
+                return (
+                  <div key={`${item.role}-${index}`} className="min-w-0">
+                    <div className="mb-2 flex justify-end">
                       <button
                         type="button"
                         className={`pin-side${pinned && presentReply(item.content) === pinned ? " on" : ""}`}
@@ -557,38 +523,71 @@ export default function PlaygroundPage() {
                           />
                         </svg>
                       </button>
-                    ) : null}
-                  </div>
-                  {showSteps && (
-                    <div className="tool-log" aria-live="polite">
-                      {steps.map((name, step) => {
-                        const active = step === steps.length - 1 && waitingOnTools;
-                        const label = name === "prepare" ? "Menyusun jawaban" : TOOL_LABEL[name] || name;
-                        return (
-                          <div key={`${name}-${step}`} className={`tool-step${active ? " live" : " done"}`}>
-                            {active ? <span className="tool-spin" /> : <ToolIcon name={name} />}
-                            <span>{label}</span>
-                          </div>
-                        );
-                      })}
                     </div>
-                  )}
-                </div>
-              );
-            })}
+                    {item.pending && !String(item.content || "").trim() ? (
+                      <span className="thinking" aria-label="Menyusun jawaban">
+                        <span />
+                        <span />
+                        <span />
+                      </span>
+                    ) : (
+                      <>
+                        {item.action?.kind === "sales_order_draft"
+                          ? null
+                          : presentReply(item.content)
+                            ? renderReply(presentReply(item.content))
+                            : null}
+                        {item.action?.kind === "sales_order_draft" ? (
+                          <SalesOrderDraft
+                            action={item.action}
+                            disabled={busy}
+                            onOutcome={(result) => {
+                              if (result?.ok) return;
+                              setMessages((rows) => [
+                                ...rows,
+                                {
+                                  role: "assistant",
+                                  content: result.message || "Sales order tidak terkirim. Hubungi tim terkait.",
+                                },
+                              ]);
+                            }}
+                          />
+                        ) : null}
+                      </>
+                    )}
+                    {item.pending && String(item.content || "").trim() ? <span className="caret" /> : null}
+                    <div className="mt-4 lg:hidden">
+                      <ToolSourcePanel rows={item.pending ? toolsUsed : item.sources} apps={apps} live={item.pending} onOpen={openApp} />
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+            <aside className="hidden lg:block">
+              <div className="sticky top-4">
+                <ToolSourcePanel rows={sourceRows} apps={apps} live={busy} onOpen={openApp} />
+              </div>
+            </aside>
           </div>
-          </>
+          </div>
         )}
       </div>
-      <div className="shrink-0 border-t border-leaf/10 bg-paper/90 px-4 py-3">
+      <div className={`shrink-0 border-t border-leaf/10 bg-paper/90 py-3${empty ? " px-4" : " px-4 sm:px-6 lg:px-10 xl:px-14"}`}>
         {error ? (
-          <div className="mx-auto mb-2 max-w-2xl rounded-lg border border-accent/30 bg-white px-3 py-2 text-sm text-accent">
+          <div className={`mb-2 rounded-lg border border-accent/30 bg-white px-3 py-2 text-sm text-accent${empty ? " mx-auto max-w-2xl" : " max-w-5xl"}`}>
             {error}
           </div>
         ) : null}
         {user ? (
+          <div
+            className={
+              empty
+                ? ""
+                : "grid w-full max-w-5xl grid-cols-1 gap-8 lg:grid-cols-[minmax(0,1fr)_18rem]"
+            }
+          >
           <form
-            className="mx-auto flex max-w-2xl flex-col gap-2 rounded-2xl border border-leaf/20 bg-white px-4 py-3 shadow-md"
+            className={`flex w-full flex-col gap-2 rounded-2xl border border-leaf/20 bg-white px-4 py-3 shadow-md${empty ? " mx-auto max-w-2xl" : ""}`}
             onSubmit={onSubmit}
           >
             {pinned ? (
@@ -671,6 +670,8 @@ export default function PlaygroundPage() {
               )}
             </div>
           </form>
+          {empty ? null : <div className="hidden lg:block" aria-hidden="true" />}
+          </div>
         ) : (
           <button
             className="mx-auto block rounded-xl bg-leaf px-4 py-2.5 text-sm font-medium text-paper"

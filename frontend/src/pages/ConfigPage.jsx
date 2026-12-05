@@ -46,6 +46,11 @@ const SERVICES = [
     prefix: "SOAP_INVENTORY_",
     hint: "Inventory total gudang (termasuk reserved)",
   },
+  {
+    id: "SOAP_ITEM_DIMENSION",
+    prefix: "SOAP_ITEM_DIMENSION_",
+    hint: "Get item dimension",
+  },
 ];
 
 const SOAP_FIELDS = [
@@ -97,6 +102,14 @@ export default function ConfigPage() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [testingSmtp, setTestingSmtp] = useState(false);
+  const [testingSoap, setTestingSoap] = useState(false);
+  const [soapProbe, setSoapProbe] = useState(null);
+  const [probeParams, setProbeParams] = useState({
+    documentNo: "",
+    customerNo: "",
+    itemNo: "",
+    locationCode: "",
+  });
 
   useEffect(() => {
     (async () => {
@@ -144,6 +157,36 @@ export default function ConfigPage() {
       setError(err.message || "Gagal menyimpan");
     } finally {
       setSaving(false);
+    }
+  };
+
+  const onTestSoap = async () => {
+    const service = SERVICES[openIndex];
+    if (!service) return;
+    setTestingSoap(true);
+    setSoapProbe(null);
+    setMessage("");
+    setError("");
+    try {
+      const res = await configApi.testSoap({
+        service: service.id,
+        url: form[`${service.prefix}URL`],
+        username: form[`${service.prefix}USERNAME`],
+        password: form[`${service.prefix}PASSWORD`],
+        soapAction: form[`${service.prefix}SOAPACTION`],
+        xmlns: form[`${service.prefix}XMLNS`],
+        documentNo: probeParams.documentNo,
+        customerNo: probeParams.customerNo,
+        itemNo: probeParams.itemNo,
+        locationCode: probeParams.locationCode,
+      });
+      setSoapProbe(res);
+      setMessage(res?.message || "SOAP menjawab");
+    } catch (err) {
+      setError(err.message || "Uji SOAP gagal");
+      if (err.data?.xml) setSoapProbe(err.data);
+    } finally {
+      setTestingSoap(false);
     }
   };
 
@@ -269,7 +312,10 @@ export default function ConfigPage() {
               key={service.id}
               type="button"
               className={`soap-tab${openIndex === index ? " active" : ""}`}
-              onClick={() => setOpenIndex(index)}
+              onClick={() => {
+                setOpenIndex(index);
+                setSoapProbe(null);
+              }}
               title={service.hint}
             >
               <code>{service.id}</code>
@@ -307,6 +353,127 @@ export default function ConfigPage() {
                 </div>
               );
             })}
+          </div>
+          <div className="soap-probe">
+            {active.id === "SOAP_CHECKSTATUSNAV" && (
+              <div className="field">
+                <label>
+                  <code>documentNo</code>
+                </label>
+                <input
+                  value={probeParams.documentNo}
+                  onChange={(e) =>
+                    setProbeParams((prev) => ({
+                      ...prev,
+                      documentNo: e.target.value,
+                    }))
+                  }
+                  placeholder="Nomor dokumen NAV untuk ReadMultiple"
+                />
+              </div>
+            )}
+            {active.id === "SOAP_PEMBAYARANTERTUNDA" && (
+              <div className="field">
+                <label>
+                  <code>customerNo</code>
+                </label>
+                <input
+                  value={probeParams.customerNo}
+                  onChange={(e) =>
+                    setProbeParams((prev) => ({
+                      ...prev,
+                      customerNo: e.target.value,
+                    }))
+                  }
+                  placeholder="Kosong = *"
+                />
+              </div>
+            )}
+            {active.id === "SOAP_ITEM_DIMENSION" && (
+              <div className="field">
+                <label>
+                  <code>itemNo</code>
+                </label>
+                <input
+                  value={probeParams.itemNo}
+                  onChange={(e) =>
+                    setProbeParams((prev) => ({
+                      ...prev,
+                      itemNo: e.target.value,
+                    }))
+                  }
+                  placeholder="Nomor item"
+                />
+              </div>
+            )}
+            {(active.id === "SOAP_STOCK" || active.id === "SOAP_INVENTORY") && (
+              <div className="config-grid">
+                <div className="field">
+                  <label>
+                    <code>itemNo</code>
+                  </label>
+                  <input
+                    value={probeParams.itemNo}
+                    onChange={(e) =>
+                      setProbeParams((prev) => ({
+                        ...prev,
+                        itemNo: e.target.value,
+                      }))
+                    }
+                    placeholder="Nomor item"
+                  />
+                </div>
+                <div className="field">
+                  <label>
+                    <code>locationCode</code>
+                  </label>
+                  <input
+                    value={probeParams.locationCode}
+                    onChange={(e) =>
+                      setProbeParams((prev) => ({
+                        ...prev,
+                        locationCode: e.target.value,
+                      }))
+                    }
+                    placeholder="Kode lokasi"
+                  />
+                </div>
+              </div>
+            )}
+            <div className="soap-probe-actions">
+              <button
+                type="button"
+                className="btn secondary"
+                onClick={onTestSoap}
+                disabled={testingSoap}
+              >
+                {testingSoap ? "Menguji…" : "Uji SOAP"}
+              </button>
+              <p className="soap-probe-note">
+                {active.id === "SOAP_TRANSACTION"
+                  ? "Hanya GET endpoint. Tidak mengirim sales order."
+                  : "Memakai isian di atas. Password kosong memakai yang tersimpan. Respons XML muncul di bawah."}
+              </p>
+            </div>
+            {soapProbe?.requestXml ? (
+              <>
+                <p className="soap-xml-label">Request XML</p>
+                <pre className="soap-xml">{soapProbe.requestXml}</pre>
+              </>
+            ) : null}
+            {soapProbe?.xml ? (
+              <>
+                <p className="soap-xml-label">
+                  Response XML
+                  {soapProbe.statusCode != null
+                    ? ` · HTTP ${soapProbe.statusCode}`
+                    : ""}
+                  {soapProbe.fault ? " · SOAP Fault" : ""}
+                  {soapProbe.truncated ? " · dipotong" : ""}
+                </p>
+                <pre className="soap-xml">{soapProbe.xml}</pre>
+              </>
+            ) : null}
           </div>
         </div>
         <div className="actions" style={{ marginTop: "1rem" }}>

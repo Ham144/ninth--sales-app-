@@ -1,6 +1,6 @@
 /**
- * Curated knowledge corpus guards — not a 300GB dump lane.
- * Keep docs short enough to chunk/embed; require app tagging.
+ * RAG corpus guards: topic-sized docs for embed/retrieve.
+ * Raw archives belong in a data lake, not this collection.
  */
 
 export const MAX_KNOWLEDGE_CONTENT_CHARS = 80_000;
@@ -54,7 +54,7 @@ export function assertKnowledgeDoc(body = {}) {
   }
   if (content.length > MAX_KNOWLEDGE_CONTENT_CHARS) {
     throw new KnowledgeValidateError(
-      `Konten terlalu besar (${content.length.toLocaleString("id-ID")} karakter). Batas ${MAX_KNOWLEDGE_CONTENT_CHARS.toLocaleString("id-ID")}. Ini korpus curated, bukan tempat dump 300GB. Potong atau pecah dokumen.`,
+      `Konten terlalu besar (${content.length.toLocaleString("id-ID")} karakter). Batas ${MAX_KNOWLEDGE_CONTENT_CHARS.toLocaleString("id-ID")}. Knowledge adalah korpus RAG per topik; arsip besar masuk data lake. Potong atau pecah dokumen.`,
     );
   }
   if (summary.length > MAX_KNOWLEDGE_SUMMARY_CHARS) {

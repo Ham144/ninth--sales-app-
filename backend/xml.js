@@ -223,3 +223,13 @@ export const checkInventoryXML = (No, locationCode) => {
     </Body>
 </Envelope>`;
 };
+
+export const getItemDimensionXML = (No, xmlns) => {
+  return `<Envelope xmlns="http://schemas.xmlsoap.org/soap/envelope/">
+    <Body>
+        <GetItemDimension xmlns="${xmlns}">
+            <itemNo>${No}</itemNo>
+        </GetItemDimension>
+    </Body>
+</Envelope>`;
+};

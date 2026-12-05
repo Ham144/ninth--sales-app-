@@ -22,7 +22,6 @@ const hubAppSchema = new mongoose.Schema(
       ],
       default: [],
     },
-    updateAliases: { type: [String], default: [] },
     support: { type: String, default: "" },
     /** false = only "Buka"; true = Login + Sudah login (both open _blank) */
     authRequired: { type: Boolean, default: true },

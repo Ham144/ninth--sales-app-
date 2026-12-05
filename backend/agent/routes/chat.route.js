@@ -435,7 +435,12 @@ export function createAgentRouter(deps = {}) {
         execute: deps.execute,
         env: deps.env,
         onEvent: stream
-          ? (event) => writeSse(res, event.type, event.type === "token" ? { text: event.text } : { name: event.name })
+          ? (event) =>
+              writeSse(
+                res,
+                event.type,
+                event.type === "token" ? { text: event.text } : { name: event.name, appId: event.appId || "" },
+              )
           : undefined,
       });
       try {

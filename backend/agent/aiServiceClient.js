@@ -66,7 +66,7 @@ export async function runTurnViaAiService({
       customer_id: customerId || null,
       model_mode: session.modelMode || "pas",
       visibility: tenant.audience === "public" ? "public" : null,
-      tools_strict: Array.isArray(toolAllowlist) || tenant.audience === "public",
+      toolsStrict: Array.isArray(toolAllowlist) || tenant.audience === "public",
       memory_window: tenant.memoryWindowSize || 12,
       llm: llm
         ? {
@@ -87,7 +87,7 @@ export async function runTurnViaAiService({
   let streamError = null;
   await consumeNamedSse(response.body, (event, data) => {
     if (event === "token") onEvent?.({ type: "token", text: data.text });
-    if (event === "tool") onEvent?.({ type: "tool", name: data.name });
+    if (event === "tool") onEvent?.({ type: "tool", name: data.name, appId: data.appId || "" });
     if (event === "done") done = data;
     if (event === "error") streamError = data?.message || "ai-service error";
   });

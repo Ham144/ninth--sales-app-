@@ -33,11 +33,23 @@ def _safe_url(base: str, path: str) -> str:
     return joined
 
 
-async def execute_http(app: AppDef, tool: ToolDef, args: dict[str, Any], settings: Settings) -> dict[str, Any]:
+async def execute_http(
+    app: AppDef,
+    tool: ToolDef,
+    args: dict[str, Any],
+    settings: Settings,
+    *,
+    visibility: str | None = None,
+    allowed_tools: list[str] | None = None,
+) -> dict[str, Any]:
     url = _safe_url(resolve_base_url(app, settings), tool.path)
     headers = {"Content-Type": "application/json"}
     if settings.ai_service_key:
         headers["X-AI-Service-Key"] = settings.ai_service_key
+    if visibility:
+        headers["X-Agent-Visibility"] = visibility
+    if allowed_tools:
+        headers["X-Agent-Allowed-Tools"] = ",".join(allowed_tools)
     timeout = max(tool.timeout_ms, 1000) / 1000
     try:
         async with httpx.AsyncClient(timeout=timeout) as client:
@@ -66,6 +78,7 @@ async def dispatch_tool(
     *,
     settings: Settings,
     visibility: str | None = None,
+    allowed_tools: list[str] | None = None,
 ) -> dict[str, Any]:
     pair = get_tool(name)
     if not pair:
@@ -79,4 +92,6 @@ async def dispatch_tool(
         return {"payload": {"accepted": True, "reason": str(args.get("reason") or "")}, "handoff": True}
     if tool.kind != "http":
         return {"payload": {"error": "jenis tool tidak didukung", "kind": tool.kind}, "handoff": False}
-    return await execute_http(app, tool, args, settings)
+    return await execute_http(
+        app, tool, args, settings, visibility=visibility, allowed_tools=allowed_tools
+    )

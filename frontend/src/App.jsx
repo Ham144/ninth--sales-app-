@@ -2,7 +2,6 @@ import { useEffect } from "react";
 import Shell from "./components/Shell";
 import { navigate, useRoute } from "./lib/router.jsx";
 import AppsPage from "./pages/AppsPage";
-import UpdatesPage from "./pages/UpdatesPage";
 import DocsPage from "./pages/DocsPage";
 import TechnicalPage from "./pages/TechnicalPage";
 import ApiKeysPage from "./pages/ApiKeysPage";
@@ -30,7 +29,6 @@ function RequireAuth({ user, children }) {
 }
 
 function RouteView({ path, user }) {
-  if (path.startsWith("/updates")) return <UpdatesPage />;
   if (path.startsWith("/docs")) return <DocsPage />;
   if (path.startsWith("/technical")) return <TechnicalPage />;
   if (path.startsWith("/keys")) {
