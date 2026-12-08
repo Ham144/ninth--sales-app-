@@ -8,7 +8,7 @@ export {
 export { productTextQuery } from "./midcsi/products.js";
 export { finalizeSalesOrdersResult, salesOrderLookup } from "./midcsi/orders.js";
 export { rankHubApps } from "./midcsi/apps.js";
-export { knowledgePrefetch } from "./midcsi/knowledge.js";
+export { knowledgePrefetch, knowledgeRooms, markdownImages } from "./midcsi/knowledge.js";
 export {
   applyStatedQuantities,
   lineQuantity,

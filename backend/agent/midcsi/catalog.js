@@ -404,7 +404,7 @@ export const MIDCSI_TOOLS = [
   {
     name: "hub_apps",
     description:
-      "Rekomendasikan aplikasi internal dari katalog. Salin field title apa adanya. Satu pertanyaan bisa berisi beberapa kebutuhan (SO, petty cash, approval); kembalikan satu aplikasi per kebutuhan. Jangan dipakai untuk mengisi draf SO; itu propose_sales_order.",
+      "Rekomendasikan aplikasi internal dari katalog. Salin field title apa adanya. Satu pertanyaan bisa berisi beberapa kebutuhan (SO, petty cash, approval); kembalikan satu aplikasi per kebutuhan. Jangan untuk instruksi kerja/SOP/panduan — itu search_knowledge. Jangan dipakai untuk mengisi draf SO; itu propose_sales_order.",
     kind: "internal",
     internal: "hub_apps",
     tier: "anonymous",
@@ -599,7 +599,7 @@ export const MIDCSI_TOOLS = [
     name: "search_knowledge",
     top_k: TOP_K,
     description:
-      "Cari Knowledge Hub (RAG): prosedur, teknikal, CSV terunggah (aset, email, NPWP, BCC, non-PKP, acquisition_date, asset_name). Wajib untuk alamat email / field sheet Hub. Jangan search_products atau customer_lookup untuk data itu. Bukan sales_orders atau stok live NAV.",
+      "Cari Knowledge (SOP, instruksi kerja, panduan). Tanpa @id, cari semua ruang. Kalau beberapa ruang cocok, field ambiguous true — jangan gabung prosedur. Kalau staf menulis @id, isi appId itu saja. Bukan sales_orders atau stok live NAV. Bukan hub_apps.",
     kind: "internal",
     internal: "search_knowledge",
     tier: "anonymous",
@@ -607,7 +607,10 @@ export const MIDCSI_TOOLS = [
     cacheTtlSeconds: 120,
     parameters: {
       type: "object",
-      properties: { q: { type: "string" } },
+      properties: {
+        q: { type: "string" },
+        appId: { type: "string", description: "Opsional. Id ruang/aplikasi jika staf menulis @id." },
+      },
       required: ["q"],
     },
     responseAllowlist: [
@@ -622,6 +625,14 @@ export const MIDCSI_TOOLS = [
       "score",
       "visibility",
       "error",
+      "appId",
+      "appTitle",
+      "images",
+      "alt",
+      "url",
+      "ambiguous",
+      "rooms",
+      "docs",
     ],
   },
 ];

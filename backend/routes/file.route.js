@@ -13,8 +13,8 @@ if (!fs.existsSync(uploadDir)) {
 const storage = multer.diskStorage({
   destination: uploadDir,
   filename: (req, file, cb) => {
-    const name = Date.now() + "-" + file.originalname.replace(/\s/g, "_");
-    cb(null, name);
+    const ext = path.extname(file.originalname || "").replace(/[^\w.]/g, "").slice(0, 8) || ".bin";
+    cb(null, `${Date.now()}-${Math.random().toString(36).slice(2, 8)}${ext}`);
   },
 });
 

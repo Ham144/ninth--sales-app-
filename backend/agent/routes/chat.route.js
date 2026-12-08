@@ -5,11 +5,14 @@ import IntegrationKeyModel from "../../models/IntegrationKey.model.js";
 import authenticate from "../../middlewares/authenticate.js";
 import requireIT from "../../middlewares/requireIT.js";
 import AgentAudit from "../models/AgentAudit.model.js";
+import AgentFeedback from "../models/AgentFeedback.model.js";
 import AgentTenant, { MIDCSI_TENANT_DEFAULT } from "../models/AgentTenant.model.js";
 import ChatSession from "../models/ChatSession.model.js";
 import { availableModelModes, effectiveLlm, normalizeModelMode, resolveLlm } from "../llm.js";
+import HubApp from "../../models/HubApp.model.js";
+import { parseAppMention } from "../knowledgeWall.js";
 import { runTurn } from "../orchestrator.js";
-import { openApi } from "../openapi.js";
+import { openApi, swaggerUiHtml } from "../openapi.js";
 import { toolsForKey } from "../connectionTools.js";
 import { activeTools, executeTool } from "../tools.js";
 
@@ -55,10 +58,17 @@ function verifyChatToken(token, secret) {
   return payload;
 }
 
+async function findTenantDoc() {
+  return (
+    (await AgentTenant.findOne({ slug: { $in: ["midcsi", "csi-agent"] } }).lean()) ||
+    (await AgentTenant.findOne({}).lean())
+  );
+}
+
 function mongoStore() {
   return {
     async getTenant() {
-      const existing = await AgentTenant.findOne({ slug: "midcsi" }).lean();
+      const existing = await findTenantDoc();
       if (existing) {
         const catalog = MIDCSI_TENANT_DEFAULT.tools;
         const previous = new Map((existing.tools || []).map((tool) => [tool.name, tool]));
@@ -81,26 +91,26 @@ function mongoStore() {
           existing.tools = aligned;
         }
         if (Object.keys(patch).length) {
-          await AgentTenant.updateOne({ slug: "midcsi" }, { $set: patch });
+          await AgentTenant.updateOne({ _id: existing._id }, { $set: patch });
         }
         return existing;
       }
       try {
-        return (await AgentTenant.create(MIDCSI_TENANT_DEFAULT)).toObject();
+        return (await AgentTenant.create({ ...MIDCSI_TENANT_DEFAULT, slug: "midcsi" })).toObject();
       } catch (error) {
         if (error?.code === 11000) {
-          return AgentTenant.findOne({ slug: "midcsi" }).lean();
+          return findTenantDoc();
         }
         throw error;
       }
     },
     async saveTenant(patch) {
-      const { _id, __v, createdAt, updatedAt, ...rest } = patch;
-      return AgentTenant.findOneAndUpdate({ slug: "midcsi" }, rest, {
-        new: true,
-        upsert: true,
-        setDefaultsOnInsert: true,
-      }).lean();
+      const { _id, __v, createdAt, updatedAt, slug: _slug, ...rest } = patch;
+      const current = await findTenantDoc();
+      if (current?._id) {
+        return AgentTenant.findByIdAndUpdate(current._id, rest, { new: true }).lean();
+      }
+      return (await AgentTenant.create({ ...MIDCSI_TENANT_DEFAULT, ...rest, slug: "midcsi" })).toObject();
     },
     async saveSession(session) {
       if (session._id) {
@@ -114,7 +124,10 @@ function mongoStore() {
       return ChatSession.findOne({ _id: id, visitorId }).lean();
     },
     async listSessions(visitorId, limit = 40) {
-      return ChatSession.find({ visitorId, tenantSlug: "midcsi" })
+      return ChatSession.find({
+        visitorId,
+        tenantSlug: { $in: ["midcsi", "csi-agent"] },
+      })
         .sort({ updatedAt: -1 })
         .limit(limit)
         .select({ updatedAt: 1, messages: { $slice: 8 } })
@@ -129,6 +142,16 @@ function mongoStore() {
     async findApiKeyById(id) {
       if (!id || !mongoose.isValidObjectId(id)) return null;
       return IntegrationKeyModel.findById(id).lean();
+    },
+    async saveFeedback(row) {
+      return (await AgentFeedback.create(row)).toObject();
+    },
+    async listFeedback(filter) {
+      return AgentFeedback.find(filter).sort({ createdAt: -1 }).limit(100).lean();
+    },
+    async updateFeedback(id, patch) {
+      if (!id || !mongoose.isValidObjectId(id)) return null;
+      return AgentFeedback.findByIdAndUpdate(id, { $set: patch }, { new: true }).lean();
     },
   };
 }
@@ -211,6 +234,8 @@ export function createAgentRouter(deps = {}) {
   const nodeEnv = deps.nodeEnv || process.env.NODE_ENV || "development";
   const secret = deps.jwtSecret || process.env.JWT_SECRET || "";
   const fetchImpl = deps.fetchImpl || globalThis.fetch;
+  const staffAuth = deps.authenticate || authenticate;
+  const itGate = deps.requireIT || requireIT;
 
   router.get("/health", (_req, res) => {
     res.json({ ok: true, service: "csi-agent" });
@@ -244,6 +269,10 @@ export function createAgentRouter(deps = {}) {
 
   router.get("/openapi.json", (_req, res) => {
     res.json(openApi);
+  });
+
+  router.get("/docs", (_req, res) => {
+    res.type("html").send(swaggerUiHtml("/api/v1/agent/openapi.json"));
   });
 
   router.post("/token", async (req, res) => {
@@ -285,7 +314,7 @@ export function createAgentRouter(deps = {}) {
     }
   });
 
-  router.post("/demo/token", authenticate, async (req, res) => {
+  router.post("/demo/token", staffAuth, async (req, res) => {
     try {
       if (!secret) return res.status(503).json({ message: "JWT_SECRET belum diisi" });
       const visitorId = `hub-${req.user?.username || req.user?._id || "demo"}`;
@@ -302,16 +331,55 @@ export function createAgentRouter(deps = {}) {
     }
   });
 
+  function sessionFromKey(tenant, key, visitorId, customerId) {
+    const tools = toolsForKey(key, tenant);
+    return {
+      tenant: {
+        ...tenant,
+        tools,
+        audience: key.scope === "public-catalog" ? "public" : tenant.audience,
+      },
+      visitorId,
+      customerId: customerId || null,
+      canSelectModel: false,
+      toolAllowlist: tools.map((tool) => tool.name),
+      keyOrigins: Array.isArray(key.allowedOrigins) ? key.allowedOrigins : [],
+    };
+  }
+
   async function readChat(req, res, next) {
     try {
-      const header = req.headers.authorization || "";
-      const token = header.startsWith("Bearer ") ? header.slice(7) : "";
-      if (!token || !secret) return res.status(401).json({ message: "Chat token wajib" });
-      const payload = verifyChatToken(token, secret);
       let tenant = await store.getTenant();
       if (!tenant || tenant.status === "revoked") {
         return res.status(403).json({ message: "Agent tidak aktif" });
       }
+
+      const rawKey = req.headers["x-api-key"];
+      if (rawKey) {
+        const apiKey = await store.findApiKey(rawKey);
+        const expired =
+          apiKey?.expiredAt && new Date(apiKey.expiredAt).getTime() < Date.now();
+        if (!apiKey || apiKey.status === "revoked" || expired) {
+          return res.status(401).json({ message: "Api key sudah tidak valid" });
+        }
+        const visitorId = String(
+          req.body?.visitorId || req.query?.visitorId || req.headers["x-visitor-id"] || "",
+        ).trim();
+        if (!visitorId || visitorId.length > 120) {
+          return res.status(400).json({ message: "visitorId wajib" });
+        }
+        const customerId = String(req.body?.customerId || req.query?.customerId || "").trim().slice(0, 80);
+        const session = sessionFromKey(tenant, apiKey, visitorId, customerId || undefined);
+        const blocked = originError(session.tenant, req.headers.origin, nodeEnv, session.keyOrigins);
+        if (blocked) return res.status(403).json({ message: blocked });
+        req.chat = session;
+        return next();
+      }
+
+      const header = req.headers.authorization || "";
+      const token = header.startsWith("Bearer ") ? header.slice(7) : "";
+      if (!token || !secret) return res.status(401).json({ message: "x-api-key atau chat token wajib" });
+      const payload = verifyChatToken(token, secret);
       let toolAllowlist = null;
       let keyOrigins;
       if (payload.kid) {
@@ -321,14 +389,10 @@ export function createAgentRouter(deps = {}) {
         if (!key || key.status === "revoked" || expired) {
           return res.status(401).json({ message: "Koneksi sudah tidak valid" });
         }
-        const tools = toolsForKey(key, tenant);
-        toolAllowlist = tools.map((tool) => tool.name);
-        tenant = {
-          ...tenant,
-          tools,
-          audience: key.scope === "public-catalog" ? "public" : tenant.audience,
-        };
-        keyOrigins = Array.isArray(key.allowedOrigins) ? key.allowedOrigins : [];
+        const session = sessionFromKey(tenant, key, payload.sub, payload.cid);
+        tenant = session.tenant;
+        toolAllowlist = session.toolAllowlist;
+        keyOrigins = session.keyOrigins;
       }
       const blocked = originError(tenant, req.headers.origin, nodeEnv, keyOrigins);
       if (blocked) return res.status(403).json({ message: blocked });
@@ -411,6 +475,29 @@ export function createAgentRouter(deps = {}) {
       return res.status(error.status || 400).json({ message: error.message });
     }
 
+    let message = String(req.body?.message || "");
+    let knowledgeAppId = null;
+    try {
+      const apps =
+        mongoose.connection.readyState === 1
+          ? await HubApp.find({ active: { $ne: false } }).select("id title").lean()
+          : [];
+      const wall = parseAppMention(message, apps);
+      if (wall.unknown) {
+        return res.status(400).json({
+          message: `@${wall.unknown} bukan aplikasi di katalog. Pakai id atau nama aplikasi.`,
+        });
+      }
+      if (!wall.message) {
+        return res.status(400).json({ message: "Tulis pertanyaan setelah @aplikasi." });
+      }
+      message = wall.message;
+      knowledgeAppId = wall.appId;
+      
+    } catch (error) {
+      return res.status(500).json({ message: error.message || "Gagal membaca katalog aplikasi" });
+    }
+
     const stream = req.body?.stream !== false;
     if (stream) {
       res.setHeader("Content-Type", "text/event-stream");
@@ -422,10 +509,35 @@ export function createAgentRouter(deps = {}) {
     }
 
     try {
+      const toolTrace = [];
+      const onEvent = (event) => {
+        if (event?.type === "tool" && event.name) {
+          toolTrace.push({
+            name: event.name,
+            appId: event.appId || "",
+            scope: event.scope || "",
+            slugs: Array.isArray(event.slugs) ? event.slugs : [],
+          });
+        }
+        if (!stream) return;
+        writeSse(
+          res,
+          event.type,
+          event.type === "token"
+            ? { text: event.text }
+            : {
+                name: event.name,
+                appId: event.appId || "",
+                scope: event.scope || "",
+                slugs: Array.isArray(event.slugs) ? event.slugs : [],
+              },
+        );
+      };
       const result = await runTurn({
         tenant,
         session,
-        message: req.body?.message,
+        message,
+        knowledgeAppId,
         context: req.body?.context,
         customerId,
         toolAllowlist,
@@ -434,15 +546,12 @@ export function createAgentRouter(deps = {}) {
         complete: deps.complete,
         execute: deps.execute,
         env: deps.env,
-        onEvent: stream
-          ? (event) =>
-              writeSse(
-                res,
-                event.type,
-                event.type === "token" ? { text: event.text } : { name: event.name, appId: event.appId || "" },
-              )
-          : undefined,
+        onEvent,
       });
+      const lastAssistant = [...(session.messages || [])]
+        .reverse()
+        .find((item) => item.role === "assistant" && String(item.content || "").trim());
+      if (lastAssistant) lastAssistant.sources = toolTrace;
       try {
         const saved = await store.saveSession(session);
         if (saved?._id) session._id = saved._id;
@@ -504,8 +613,7 @@ export function createAgentRouter(deps = {}) {
       const status = error.status || 502;
       let message = "Layanan sedang tidak bisa menjawab. Silakan coba lagi.";
       if (code === "ECONNREFUSED") {
-        // Hub memanggil AI_SERVICE_URL dulu; biasanya ai-service di :7080 belum jalan.
-        message = "AI service tidak bisa dihubungi. Jalankan ai-service (port 7080) atau cek AI_SERVICE_URL.";
+        message = "AI service tidak bisa dihubungi. Jalankan uvicorn, lalu samakan AI_SERVICE_URL dengan port-nya.";
       } else if (code === "EAI_AGAIN" || code === "ENOTFOUND") {
         message = "DNS gagal menghubungi AI service / model. Cek AI_SERVICE_URL atau LLM_BASE_URL.";
       } else if (unreachable) {
@@ -543,8 +651,61 @@ export function createAgentRouter(deps = {}) {
       model: session.model || "",
       messages: (session.messages || [])
         .filter((item) => item.role === "user" || item.role === "assistant")
-        .map((item) => ({ role: item.role, content: item.content, action: item.action || null })),
+        .map((item) => ({
+          role: item.role,
+          content: item.content,
+          action: item.action || null,
+          sources: item.sources || [],
+        })),
     });
+  });
+
+  router.post("/feedback", staffAuth, async (req, res) => {
+    const question = String(req.body?.question || "").trim();
+    const reply = String(req.body?.reply || "").trim();
+    if (!question || !reply) {
+      return res.status(400).json({ message: "Pertanyaan dan jawaban wajib" });
+    }
+    if (typeof store.saveFeedback !== "function") {
+      return res.status(503).json({ message: "Penyimpanan masukan belum siap" });
+    }
+    const sources = Array.isArray(req.body?.sources)
+      ? req.body.sources.slice(0, 24).map((row) => ({
+          name: String(row?.name || "").slice(0, 80),
+          appId: String(row?.appId || "").slice(0, 80),
+          scope: String(row?.scope || "").slice(0, 40),
+          slugs: Array.isArray(row?.slugs) ? row.slugs.map(String).slice(0, 8) : [],
+        }))
+      : [];
+    const row = await store.saveFeedback({
+      sessionId: String(req.body?.sessionId || "").slice(0, 80),
+      userId: String(req.user?._id || ""),
+      username: String(req.user?.username || req.user?.name || "").slice(0, 120),
+      question: question.slice(0, 4000),
+      reply: reply.slice(0, 8000),
+      note: String(req.body?.note || "").trim().slice(0, 2000),
+      sources,
+      status: "open",
+      createdAt: new Date().toISOString(),
+    });
+    return res.status(201).json({ ok: true, id: row._id });
+  });
+
+  router.get("/admin/feedback", staffAuth, itGate, async (req, res) => {
+    const status = String(req.query?.status || "open");
+    const filter = status === "all" ? {} : { status: status === "reviewed" ? "reviewed" : "open" };
+    const rows = typeof store.listFeedback === "function" ? await store.listFeedback(filter) : [];
+    return res.json({ data: rows });
+  });
+
+  router.patch("/admin/feedback/:id", staffAuth, itGate, async (req, res) => {
+    const status = req.body?.status === "reviewed" ? "reviewed" : "open";
+    const row =
+      typeof store.updateFeedback === "function"
+        ? await store.updateFeedback(req.params.id, { status })
+        : null;
+    if (!row) return res.status(404).json({ message: "Masukan tidak ditemukan" });
+    return res.json({ data: row });
   });
 
   router.post("/handoff", readChat, async (req, res) => {
@@ -567,7 +728,7 @@ export function createAgentRouter(deps = {}) {
     return res.json({ ok: true, handoffRequested: true });
   });
 
-  router.get("/admin/tenant", authenticate, requireIT, async (_req, res) => {
+  router.get("/admin/tenant", staffAuth, itGate, async (_req, res) => {
     const tenant = await store.getTenant();
     return res.json({
       data: {
@@ -583,7 +744,7 @@ export function createAgentRouter(deps = {}) {
     });
   });
 
-  router.put("/admin/tenant", authenticate, requireIT, async (req, res) => {
+  router.put("/admin/tenant", staffAuth, itGate, async (req, res) => {
     const current = await store.getTenant();
     const body = req.body || {};
     const next = {

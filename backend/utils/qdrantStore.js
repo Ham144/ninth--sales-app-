@@ -116,13 +116,14 @@ export function createQdrantStore({
       );
     },
 
-    async search({ vector, visibility, limit = 20 } = {}) {
+    async search({ vector, visibility, appId, limit = 20 } = {}) {
       if (!vector?.length) return [];
       const existing = await fetchImpl(`${baseUrl}/collections/${encodeURIComponent(name)}`);
       if (!existing.ok) return [];
-      const filter = visibility
-        ? { must: [{ key: "visibility", match: { value: visibility } }] }
-        : undefined;
+      const must = [];
+      if (visibility) must.push({ key: "visibility", match: { value: visibility } });
+      if (appId) must.push({ key: "appId", match: { value: String(appId) } });
+      const filter = must.length ? { must } : undefined;
       const data = await qdrantFetch(
         baseUrl,
         `/collections/${encodeURIComponent(name)}/points/search`,
@@ -141,6 +142,7 @@ export function createQdrantStore({
         slug: hit.payload?.slug,
         title: hit.payload?.title,
         docType: hit.payload?.docType,
+        appId: hit.payload?.appId || "",
         appTitle: hit.payload?.appTitle || null,
         tags: hit.payload?.tags || [],
         visibility: hit.payload?.visibility,

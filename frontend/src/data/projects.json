@@ -78,12 +78,6 @@
     "url": "http://192.168.169.26"
   },
   {
-    "id": "csi-hub",
-    "title": "csi hub",
-    "description": "Project library / system hub (FE)",
-    "url": "https://s-bit2.muara.co.id/project-library"
-  },
-  {
     "id": "bukti-scan",
     "title": "buktiScan",
     "description": "BuktiScan — Catur Sukses Internasional",

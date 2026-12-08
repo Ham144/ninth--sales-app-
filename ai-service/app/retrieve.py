@@ -11,7 +11,7 @@ from app.config import Settings
 from app.schemas import Passage, RetrieveResponse
 
 # Table-heavy knowledge needs several rows back, not one howto blurb.
-CHUNKS_PER_DOC = {"howto": 6, "technical": 8}
+CHUNKS_PER_DOC = {"howto": 8, "technical": 8}
 
 EMAIL_RE = re.compile(r"\b[a-z0-9._%+\-]+@[a-z0-9.\-]+\.[a-z]{2,}\b", re.I)
 ASSET_CODE_RE = re.compile(r"\bE0\d{3,}\b", re.I)
@@ -69,15 +69,51 @@ def _collapse(hits: list[dict], top_k: int) -> list[dict]:
     return out
 
 
+IMAGE_MD = re.compile(r"!\[([^\]]*)\]\(([^)\s]+)(?:\s+\"([^\"]*)\")?\)")
+
+
+def markdown_images(text: str) -> list[dict]:
+    out = []
+    seen: set[str] = set()
+    for match in IMAGE_MD.finditer(text or ""):
+        url = (match.group(2) or "").strip()
+        if not url or url in seen:
+            continue
+        seen.add(url)
+        out.append({"alt": (match.group(1) or "").strip(), "url": url})
+    return out[:8]
+
+
 def _payload_hit(payload: dict, score: float) -> dict:
+    text = str(payload.get("text") or "")
+    images = markdown_images(text)
+    clipped = text[:1200]
+    missing = [row for row in images if row["url"] not in clipped]
+    if missing:
+        extra = "\n\nGambar:\n" + "\n".join(f"![{row['alt']}]({row['url']})" for row in missing)
+        clipped = (clipped + extra)[:2800]
     return {
         "slug": payload.get("slug") or "",
         "title": payload.get("title") or "",
         "docType": payload.get("docType") or "howto",
         "visibility": payload.get("visibility"),
         "score": score,
-        "text": str(payload.get("text") or "")[:1200],
+        "text": clipped,
+        "appId": payload.get("appId") or "",
+        "appTitle": payload.get("appTitle") or "",
+        "images": images,
     }
+
+
+def _query_filter(visibility: str | None, app_id: str | None):
+    must = []
+    if visibility:
+        must.append(qmodels.FieldCondition(key="visibility", match=qmodels.MatchValue(value=visibility)))
+    if app_id:
+        must.append(qmodels.FieldCondition(key="appId", match=qmodels.MatchValue(value=app_id)))
+    if not must:
+        return None
+    return qmodels.Filter(must=must)
 
 
 def _exact_scroll(
@@ -85,15 +121,12 @@ def _exact_scroll(
     collection: str,
     needles: list[str],
     visibility: str | None,
+    app_id: str | None = None,
     limit: int = 2000,
 ) -> list[dict]:
     if not needles:
         return []
-    query_filter = None
-    if visibility:
-        query_filter = qmodels.Filter(
-            must=[qmodels.FieldCondition(key="visibility", match=qmodels.MatchValue(value=visibility))]
-        )
+    query_filter = _query_filter(visibility, app_id)
     needles_l = [n.lower() for n in needles]
     hits: list[dict] = []
     offset = None
@@ -121,23 +154,25 @@ def _exact_scroll(
     return hits
 
 
-def retrieve(settings: Settings, q: str, top_k: int = 5, visibility: str | None = None) -> RetrieveResponse:
+def retrieve(
+    settings: Settings,
+    q: str,
+    top_k: int = 5,
+    visibility: str | None = None,
+    app_id: str | None = None,
+) -> RetrieveResponse:
     started = time.perf_counter()
     client = QdrantClient(url=settings.qdrant_url, prefer_grpc=False)
     needles = exact_needles(q)
     exact_hits = []
     try:
-        exact_hits = _exact_scroll(client, settings.qdrant_collection, needles, visibility)
+        exact_hits = _exact_scroll(client, settings.qdrant_collection, needles, visibility, app_id)
     except Exception:
         exact_hits = []
 
     vector = _embed(settings, q)
     vector_hits: list[dict] = []
-    query_filter = None
-    if visibility:
-        query_filter = qmodels.Filter(
-            must=[qmodels.FieldCondition(key="visibility", match=qmodels.MatchValue(value=visibility))]
-        )
+    query_filter = _query_filter(visibility, app_id)
     result = client.query_points(
         collection_name=settings.qdrant_collection,
         query=vector,
@@ -160,6 +195,26 @@ def retrieve(settings: Settings, q: str, top_k: int = 5, visibility: str | None 
         seen.add(key)
         unique.append(row)
 
+    by_slug: dict[str, list[dict]] = {}
+    for row in unique:
+        by_slug.setdefault(str(row.get("slug") or ""), []).append(row)
+    for group in by_slug.values():
+        merged: list[dict] = []
+        seen_url: set[str] = set()
+        for row in group:
+            for image in row.get("images") or []:
+                url = str(image.get("url") or "")
+                if not url or url in seen_url:
+                    continue
+                seen_url.add(url)
+                merged.append(image)
+        for row in group:
+            row["images"] = merged
+            missing = [image for image in merged if image["url"] not in str(row.get("text") or "")]
+            if missing:
+                extra = "\n\nGambar:\n" + "\n".join(f"![{image['alt']}]({image['url']})" for image in missing)
+                row["text"] = f"{row.get('text') or ''}{extra}"
+
     passages = [
         Passage(
             slug=row["slug"],
@@ -167,6 +222,9 @@ def retrieve(settings: Settings, q: str, top_k: int = 5, visibility: str | None 
             visibility=row.get("visibility"),
             score=round(float(row.get("score") or 0), 4),
             text=row.get("text") or "",
+            appId=row.get("appId") or "",
+            appTitle=row.get("appTitle") or "",
+            images=row.get("images") or [],
         )
         for row in unique
         if row.get("slug")
@@ -174,9 +232,9 @@ def retrieve(settings: Settings, q: str, top_k: int = 5, visibility: str | None 
     if passages:
         mode = "vector"
         note = (
-            "Cuplikan exact + semantik dari Knowledge."
+            "Cuplikan exact + semantik dari Knowledge. Salin markdown gambar ke jawaban jika ada."
             if exact_hits
-            else "Cuplikan panduan dari retrieval semantik."
+            else "Cuplikan panduan dari retrieval semantik. Salin markdown gambar ke jawaban jika ada."
         )
     else:
         mode = "empty"

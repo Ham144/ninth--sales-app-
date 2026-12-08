@@ -7,7 +7,8 @@ export const TAG_OTHERS = "others";
 
 export const KNOWLEDGE_RULES = [
   "Halaman ini korpus RAG (di-embed ke Qdrant). Data lake = penyimpanan mentah terpisah; jangan dump arsip besar ke sini.",
-  "Satu berkas = satu topik. Aplikasi + kategori custom boleh diisi otomatis saat impor, lalu dibetulkan.",
+  "Satu berkas = satu topik, satu ruang. Ruang dipilih manual. AI tidak menentukan ruang. Di chat, @id mengunci pencarian ke ruang itu.",
+  "Hati-hati memilih ruang. Salah ruang membuat AI menjawab dari dinding yang salah, dan fakta divisi lain bisa tercampur atau hilang.",
   "Tabel: CSV atau markdown table. PDF tabel sering hilang header↔nilai.",
   "XLSX belum didukung — export CSV dulu.",
   "PDF/DOC untuk prosedur narasi. Max ~8 MB impor; konten max 80.000 karakter.",
@@ -103,7 +104,6 @@ export function suggestKnowledgeTags({
 
   const tags = [];
   if (appId) tags.push(appId);
-  else tags.push(TAG_OTHERS);
   for (const tag of custom) {
     if (!tags.includes(tag)) tags.push(tag);
   }
@@ -170,8 +170,8 @@ export function validateKnowledgeDraft(draft) {
   if (content.length > MAX_KNOWLEDGE_CONTENT_CHARS) {
     return `Konten terlalu besar. Batas ${MAX_KNOWLEDGE_CONTENT_CHARS.toLocaleString("id-ID")} karakter — pecah dokumen, jangan dump massal.`;
   }
-  if (!tags.length) {
-    return "Tandai minimal satu aplikasi/Others atau kategori custom";
+  if (!draft?.appId) {
+    return "Pilih satu ruang. Ruang tidak diisi otomatis.";
   }
   return "";
 }

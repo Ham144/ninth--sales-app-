@@ -27,7 +27,7 @@ const emptyForm = () => ({
   active: true,
 });
 
-export default function AppsPage() {
+export default function DaftarRuangPage() {
   const user = useAuthStore((s) => s.user);
   const canEdit = isIT(user);
   const [apps, setApps] = useState([]);
@@ -157,8 +157,8 @@ export default function AppsPage() {
     <div className="mx-auto max-w-4xl">
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-xl font-semibold tracking-tight text-ink">Aplikasi</h1>
-          <p className="text-sm text-ink-soft">Buka di tab baru. Login dilakukan di aplikasi itu.</p>
+          <h1 className="text-xl font-semibold tracking-tight text-ink">Daftar Ruang</h1>
+          <p className="text-sm text-ink-soft">Aplikasi yang bisa dibuka, plus ruang knowledge. Login aplikasi dilakukan di situs itu.</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <input
@@ -207,9 +207,9 @@ export default function AppsPage() {
                 <button
                   type="button"
                   className="shrink-0 text-xs font-medium text-ink-soft hover:text-ink"
-                  onClick={() => navigate(`/docs?app=${encodeURIComponent(app.id)}`)}
+                  onClick={() => navigate(`/knowledge-base?app=${encodeURIComponent(app.id)}`)}
                 >
-                  Knowledge
+                  Knowledge Base
                 </button>
                 {canEdit && (
                   <button type="button" className="shrink-0 text-xs text-ink-soft hover:text-ink" onClick={() => openEdit(app)}>
@@ -221,17 +221,19 @@ export default function AppsPage() {
                     Hapus
                   </button>
                 )}
-                <button
-                  type="button"
-                  className="shrink-0 rounded-md bg-leaf px-2.5 py-1 text-xs font-medium text-white"
-                  onClick={() => openApp(app.url)}
-                >
-                  Buka
-                </button>
+                {app.url ? (
+                  <button
+                    type="button"
+                    className="shrink-0 rounded-md bg-leaf px-2.5 py-1 text-xs font-medium text-white"
+                    onClick={() => openApp(app.url)}
+                  >
+                    Buka
+                  </button>
+                ) : null}
               </li>
             );
           })}
-          {!list.length && <li className="px-3 py-6 text-sm text-ink-soft">Tidak ada aplikasi.</li>}
+          {!list.length && <li className="px-3 py-6 text-sm text-ink-soft">Tidak ada ruang.</li>}
         </ul>
       )}
 

@@ -385,10 +385,13 @@
         {
           "name": "search_knowledge",
           "kind": "qdrant",
-          "description": "Knowledge Hub RAG: prosedur, teknikal, CSV (aset, email, NPWP, BCC, non-PKP, acquisition_date). Wajib bila ada alamat email atau field sheet Hub — bukan customer_lookup/search_products.",
+          "description": "Cari Knowledge (SOP, instruksi kerja, panduan). Tanpa @id, cari semua ruang. Kalau beberapa ruang cocok, ambiguous true — jangan gabung prosedur, minta @id. Kalau staf menulis @id, isi appId itu. Bukan hub_apps, customer_lookup, atau search_products.",
           "parameters": {
             "type": "object",
-            "properties": { "q": { "type": "string" } },
+            "properties": {
+              "q": { "type": "string" },
+              "appId": { "type": "string", "description": "Opsional. Id ruang/aplikasi jika staf menulis @id." }
+            },
             "required": ["q"]
           }
         }

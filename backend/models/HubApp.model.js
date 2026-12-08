@@ -5,7 +5,9 @@ const hubAppSchema = new mongoose.Schema(
     id: { type: String, required: true, unique: true, trim: true },
     title: { type: String, required: true, trim: true },
     description: { type: String, default: "" },
-    url: { type: String, required: true, trim: true },
+    /** app = bisa dibuka. room = dinding knowledge saja, tanpa URL. */
+    kind: { type: String, enum: ["app", "room"], default: "app" },
+    url: { type: String, default: "", trim: true },
     iconUrl: { type: String, default: null },
     capabilities: { type: [String], default: [] },
     useCases: { type: [String], default: [] },

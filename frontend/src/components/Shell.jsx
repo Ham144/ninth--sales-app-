@@ -1,19 +1,38 @@
 import { useEffect, useState } from "react";
 import { clearChatToken, agentJson } from "../api/agentApi";
 import { setAuthToken } from "../api/http";
+import { isIT } from "../lib/isIT";
 import { Link, navigate, useRoute } from "../lib/router.jsx";
 import { useChatStore } from "../store/chatStore";
 
 const EXTRAS = [
-  { to: "/apps", label: "Aplikasi" },
-  { to: "/docs", label: "Knowledge" },
-  { to: "/agent/config", label: "Pengaturan agent" },
-  { to: "/keys", label: "Integration" },
-  { to: "/config", label: "Konfigurasi SOAP" },
+  { to: "/daftar-ruang", label: "Daftar Ruang" },
+  { to: "/knowledge-base", label: "Knowledge Base" },
+  { to: "/pengaturan-agent", label: "Pengaturan agent" },
+  { to: "/integrasi", label: "Integrasi" },
+  { to: "/konfigurasi-soap", label: "Konfigurasi SOAP" },
 ];
 
+const PATH_ALIAS = {
+  "/docs": "/knowledge-base",
+  "/technical": "/knowledge-base",
+  "/apps": "/daftar-ruang",
+  "/keys": "/integrasi",
+  "/config": "/konfigurasi-soap",
+  "/agent/config": "/pengaturan-agent",
+};
+
+function menuPath(path) {
+  for (const [from, to] of Object.entries(PATH_ALIAS)) {
+    if (path === from || path.startsWith(`${from}/`)) return to;
+  }
+  return path;
+}
+
 function isExtra(path) {
-  return EXTRAS.some((item) => path === item.to || path.startsWith(`${item.to}/`));
+  const current = menuPath(path);
+  if (current === "/masukan-chat" || current.startsWith("/masukan-chat/")) return true;
+  return EXTRAS.some((item) => current === item.to || current.startsWith(`${item.to}/`));
 }
 
 function cx(...parts) {
@@ -179,8 +198,9 @@ export default function Shell({ children, user, onLogout, chat = false }) {
                 className="absolute right-0 bottom-[calc(100%+0.4rem)] left-0 z-50 overflow-hidden rounded-2xl border border-leaf/15 bg-white p-1.5 shadow-xl"
               >
                 <nav className="grid gap-0.5">
-                  {EXTRAS.map((item) => {
-                    const on = path === item.to || path.startsWith(`${item.to}/`);
+                  {[...EXTRAS, ...(isIT(user) ? [{ to: "/masukan-chat", label: "Masukan chat" }] : [])].map((item) => {
+                    const current = menuPath(path);
+                    const on = current === item.to || current.startsWith(`${item.to}/`);
                     return (
                       <Link
                         key={item.to}

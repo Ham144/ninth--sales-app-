@@ -148,7 +148,7 @@ export const APP_ADVISOR_METADATA = {
       "tambah dokumentasi",
     ],
     deepLinks: [
-      { label: "Knowledge", url: "/docs" },
+      { label: "Knowledge Base", url: "/knowledge-base" },
     ],
     limitations: [
       "bukan tempat membuat sales order; SO baru dibuat di s-bit",
@@ -185,7 +185,7 @@ export const APP_ADVISOR_METADATA = {
       "tambah dokumentasi",
     ],
     deepLinks: [
-      { label: "Knowledge", url: "/docs" },
+      { label: "Knowledge Base", url: "/knowledge-base" },
     ],
     limitations: [
       "bukan tempat membuat sales order; SO baru dibuat di s-bit",

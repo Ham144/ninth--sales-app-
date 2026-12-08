@@ -1,10 +1,11 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { agentJson, chatToken, clearChatToken } from "../api/agentApi";
-import { API_BASE } from "../api/http";
+import { API_BASE, http } from "../api/http";
 import { hubApi } from "../api/hubApi";
 import { SalesOrderDraft } from "../components/SalesOrderDraft.jsx";
 import { renderReply } from "../lib/renderReply.jsx";
 import { navigate } from "../lib/router.jsx";
+import { sourceApp, sourceLine } from "../lib/toolSources";
 import { useChatStore } from "../store/chatStore";
 import { useAuthStore } from "../store/authStore";
 
@@ -40,37 +41,26 @@ const TOOL_LABEL = {
 };
 
 function sourceAppId(row) {
-  if (row?.name === "search_knowledge") return "csi-hub";
   return String(row?.appId || "").trim();
 }
 
 function listTools(rows) {
   const out = [];
-  const seen = new Set();
   for (const row of rows || []) {
     const name = String(row.name || "").trim();
     if (!name || name === "prepare") continue;
     const appId = sourceAppId(row);
-    const key = `${appId}::${name}`;
-    if (seen.has(key)) continue;
-    seen.add(key);
-    out.push({ appId, name });
+    const scope = String(row.scope || "");
+    const slugs = Array.isArray(row.slugs) ? row.slugs.filter(Boolean) : [];
+    const key = `${appId}::${scope}::${name}`;
+    const current = out.find((item) => `${item.appId}::${item.scope}::${item.name}` === key);
+    if (current) {
+      if (slugs.length) current.slugs = [...new Set([...(current.slugs || []), ...slugs])];
+      continue;
+    }
+    out.push({ appId, name, scope, slugs });
   }
   return out;
-}
-
-function appById(apps, id) {
-  if (!id) return null;
-  const aliases = {
-    midcsi: ["midcsi", "midcsi-so", "csi-hub"],
-    "midcsi-so": ["midcsi-so", "midcsi", "csi-hub"],
-    "csi-hub": ["csi-hub", "midcsi", "midcsi-so"],
-  };
-  for (const key of aliases[id] || [id]) {
-    const hit = apps.find((app) => app.id === key);
-    if (hit) return hit;
-  }
-  return { id, title: id, url: "", iconUrl: null };
 }
 
 function presentReply(text) {
@@ -92,6 +82,26 @@ function plainPreview(text) {
     .slice(0, 90);
 }
 
+function compactRoom(value) {
+  return String(value || "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "");
+}
+
+function mentionAt(text, cursor) {
+  const before = String(text || "").slice(0, Math.max(0, cursor));
+  const match = before.match(/(^|\s)@([A-Za-z0-9_-]*)$/);
+  if (!match) return null;
+  return { start: match.index + match[1].length, query: match[2] };
+}
+
+function filterRooms(apps, query) {
+  const needle = compactRoom(query);
+  const rows = (apps || []).filter((app) => app.active !== false && app.id);
+  if (!needle) return rows;
+  return rows.filter((app) => compactRoom(app.id).includes(needle) || compactRoom(app.title).includes(needle));
+}
+
 function greet(name) {
   const hour = new Date().getHours();
   const hello =
@@ -101,20 +111,30 @@ function greet(name) {
 
 function ToolSourcePanel({ rows, apps, live, onOpen }) {
   const [openAll, setOpenAll] = useState(false);
-  const cards = listTools(rows).map((row) => {
+    const cards = listTools(rows).map((row) => {
     const knowledge = row.name === "search_knowledge";
-    const app = appById(apps, knowledge ? "csi-hub" : row.appId) || {
+    const app = sourceApp(apps, row.appId) || {
       id: row.appId,
       title: row.appId || "Hub",
       url: "",
       iconUrl: null,
     };
+    const source = sourceLine(row, apps);
+    const params = new URLSearchParams();
+    if (row.appId) params.set("app", row.appId);
+    if ((row.slugs || []).length === 1) params.set("doc", row.slugs[0]);
+    const qs = params.toString();
+    const url = knowledge
+      ? qs
+        ? `/knowledge-base?${qs}`
+        : "/knowledge-base"
+      : app.url;
     return {
-      key: `${row.appId}-${row.name}`,
+      key: `${row.appId}-${row.scope || ""}-${row.name}`,
       tool: TOOL_LABEL[row.name] || row.name,
-      source: knowledge ? "Knowledge" : app.title || "Hub",
-      url: knowledge ? "/docs" : app.url,
-      iconUrl: app.iconUrl,
+      source,
+      url,
+      iconUrl: knowledge ? null : app.iconUrl,
     };
   });
   if (live && !cards.length) {
@@ -134,11 +154,22 @@ function ToolSourcePanel({ rows, apps, live, onOpen }) {
         Tool & sumber
       </p>
       {shown.map((card) => (
-        <button
+        <a
           key={card.key}
-          type="button"
+          href={card.url || undefined}
+          target={card.url && !card.url.startsWith("/") ? "_blank" : undefined}
+          rel={card.url && !card.url.startsWith("/") ? "noopener noreferrer" : undefined}
           className="flex w-full items-start gap-3 border-b border-leaf/10 px-3 py-3 text-left last:border-0 hover:bg-paper/80"
-          onClick={() => card.url && onOpen(card.url)}
+          onClick={(event) => {
+            if (!card.url) {
+              event.preventDefault();
+              return;
+            }
+            if (card.url.startsWith("/") && !event.metaKey && !event.ctrlKey && !event.shiftKey) {
+              event.preventDefault();
+              navigate(card.url);
+            }
+          }}
         >
           <div className="min-w-0 flex-1">
             <p className="flex items-center gap-1.5 text-xs text-ink-soft">
@@ -156,7 +187,7 @@ function ToolSourcePanel({ rows, apps, live, onOpen }) {
               {String(card.source || "?").slice(0, 1).toUpperCase()}
             </span>
           )}
-        </button>
+        </a>
       ))}
       {cards.length > 4 ? (
         <button
@@ -166,6 +197,67 @@ function ToolSourcePanel({ rows, apps, live, onOpen }) {
         >
           {openAll ? "Sembunyikan" : "Tampilkan semua"}
         </button>
+      ) : null}
+    </div>
+  );
+}
+
+function DislikeBlock({ question, reply, sources, sessionId }) {
+  const [open, setOpen] = useState(false);
+  const [note, setNote] = useState("");
+  const [sent, setSent] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [fail, setFail] = useState("");
+  if (!question || !reply || sent) {
+    return sent ? <span className="text-xs text-ink-soft">Masukan terkirim</span> : null;
+  }
+  return (
+    <div className="relative">
+      <button
+        type="button"
+        className="rounded-lg px-2 py-1 text-xs text-ink-soft hover:bg-leaf/10"
+        aria-label="Jawaban kurang tepat"
+        onClick={() => setOpen((value) => !value)}
+      >
+        Jawaban Salah Klik Ini
+      </button>
+      {open ? (
+        <div className="absolute right-0 z-10 mt-1 w-64 rounded-xl border border-leaf/20 bg-white p-2 shadow-lg">
+          <textarea
+            rows={3}
+            value={note}
+            placeholder="Catatan opsional"
+            className="w-full resize-none rounded-lg border border-leaf/20 px-2 py-1 text-sm text-ink"
+            onChange={(event) => setNote(event.target.value)}
+          />
+          {fail ? <p className="mt-1 text-xs text-accent">{fail}</p> : null}
+          <div className="mt-2 flex justify-end gap-2">
+            <button type="button" className="text-xs text-ink-soft" onClick={() => setOpen(false)}>
+              Batal
+            </button>
+            <button
+              type="button"
+              className="rounded-lg bg-accent px-2 py-1 text-xs text-white disabled:opacity-40"
+              disabled={busy}
+              onClick={async () => {
+                setBusy(true);
+                try {
+                  await http("/api/v1/agent/feedback", {
+                    method: "POST",
+                    body: { question, reply, note, sources, sessionId },
+                  });
+                  setSent(true);
+                  setOpen(false);
+                } catch (err) {
+                  setFail(err.message || "Gagal mengirim masukan");
+                  setBusy(false);
+                }
+              }}
+            >
+              Kirim
+            </button>
+          </div>
+        </div>
       ) : null}
     </div>
   );
@@ -201,6 +293,19 @@ export default function PlaygroundPage() {
   const ignoreNext = useRef(false);
   const turnRef = useRef(0);
   const box = useRef(null);
+  const mentionListRef = useRef(null);
+  const [mention, setMention] = useState(null);
+  const [mentionIndex, setMentionIndex] = useState(0);
+
+  const mentionHits = useMemo(
+    () => (mention ? filterRooms(apps, mention.query) : []),
+    [apps, mention],
+  );
+
+  useEffect(() => {
+    const selected = mentionListRef.current?.querySelector('[aria-selected="true"]');
+    selected?.scrollIntoView({ block: "nearest" });
+  }, [mentionIndex, mentionHits]);
 
   useEffect(() => {
     let cancel = false;
@@ -208,7 +313,7 @@ export default function PlaygroundPage() {
       .catch(() => ({ data: [] }))
       .then((appRes) => {
         if (cancel) return;
-        setApps((appRes?.data || []).filter((app) => app.active !== false && app.url));
+        setApps((appRes?.data || []).filter((app) => app.active !== false));
       });
     return () => {
       cancel = true;
@@ -354,7 +459,12 @@ export default function PlaygroundPage() {
           if (!dataLine) continue;
           const data = JSON.parse(dataLine);
           if (eventName === "tool") {
-            toolTrace.push({ name: data.name, appId: data.appId || "" });
+            toolTrace.push({
+              name: data.name,
+              appId: data.appId || "",
+              scope: data.scope || "",
+              slugs: Array.isArray(data.slugs) ? data.slugs : [],
+            });
             setToolsUsed(toolTrace.filter((row) => row.name));
           }
           if (eventName === "token") {
@@ -400,18 +510,35 @@ export default function PlaygroundPage() {
           if (eventName === "error") throw new Error(data.message || "Agent gagal");
         }
       }
+      if (turn !== turnRef.current) return;
+      let dangling = false;
+      setMessages((rows) => {
+        const next = [...rows];
+        const last = next[next.length - 1];
+        if (last?.role === "assistant" && last.pending) {
+          const text = String(last.content || "").trim();
+          if (text) next[next.length - 1] = { role: "assistant", content: last.content, sources: listTools(toolTrace) };
+          else {
+            next.pop();
+            dangling = true;
+          }
+        }
+        return next;
+      });
+      if (dangling) setError("Jawaban terputus");
     } catch (err) {
       if (turn !== turnRef.current) return;
-      if (err?.name === "AbortError") {
-        setMessages((rows) => {
-          const next = [...rows];
-          const last = next[next.length - 1];
-          if (last?.pending) next[next.length - 1] = { role: "assistant", content: last.content };
-          return next;
-        });
-      } else {
-        setError(err.message || "Gagal mengirim pesan");
-      }
+      setMessages((rows) => {
+        const next = [...rows];
+        const last = next[next.length - 1];
+        if (last?.role === "assistant" && last.pending) {
+          const text = String(last.content || "").trim();
+          if (text) next[next.length - 1] = { role: "assistant", content: last.content };
+          else next.pop();
+        }
+        return next;
+      });
+      if (err?.name !== "AbortError") setError(err.message || "Gagal mengirim pesan");
     } finally {
       if (turn === turnRef.current) {
         abortRef.current = null;
@@ -422,7 +549,34 @@ export default function PlaygroundPage() {
 
   const onSubmit = (event) => {
     event.preventDefault();
+    if (mentionHits.length) return;
     sendText(input);
+  };
+
+  const refreshMention = (text, cursor) => {
+    const next = mentionAt(text, cursor);
+    setMention(next);
+    setMentionIndex(0);
+  };
+
+  const pickRoom = (app) => {
+    if (!app?.id) return;
+    const cursor = box.current?.selectionStart ?? input.length;
+    const at = mention || mentionAt(input, cursor);
+    if (!at) return;
+    const next = `${input.slice(0, at.start)}@${app.id} ${input.slice(cursor)}`;
+    setInput(next);
+    setMention(null);
+    setMentionIndex(0);
+    requestAnimationFrame(() => {
+      const pos = at.start + String(app.id).length + 2;
+      const el = box.current;
+      if (!el) return;
+      el.focus();
+      el.setSelectionRange(pos, pos);
+      el.style.height = "auto";
+      el.style.height = `${Math.min(el.scrollHeight, 160)}px`;
+    });
   };
 
   const empty = messages.length === 0;
@@ -462,12 +616,12 @@ export default function PlaygroundPage() {
                   <h2 className="m-0 font-sans text-xs font-bold tracking-wide text-ink-soft uppercase">
                     Aplikasi
                   </h2>
-                  <button type="button" className="text-sm text-leaf-deep underline" onClick={() => navigate("/apps")}>
-                    Lihat semua aplikasi terhubung
+                  <button type="button" className="text-sm text-leaf-deep underline" onClick={() => navigate("/daftar-ruang")}>
+                    Daftar Ruang
                   </button>
                 </div>
                 <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                  {apps.map((app) => (
+                  {apps.filter((app) => app.kind !== "room" && app.url).map((app) => (
                     <button
                       key={app.id}
                       type="button"
@@ -491,6 +645,7 @@ export default function PlaygroundPage() {
             <div className="min-w-0 space-y-5">
               {messages.map((item, index) => {
                 if (item.role === "assistant" && !item.pending && !presentReply(item.content) && !item.action) return null;
+                const priorUser = [...messages.slice(0, index)].reverse().find((row) => row.role === "user");
                 if (item.role === "user") {
                   return (
                     <div key={`${item.role}-${index}`} className="flex justify-end">
@@ -502,7 +657,15 @@ export default function PlaygroundPage() {
                 }
                 return (
                   <div key={`${item.role}-${index}`} className="min-w-0">
-                    <div className="mb-2 flex justify-end">
+                    <div className="mb-2 flex items-center justify-end gap-1">
+                      {!item.pending ? (
+                        <DislikeBlock
+                          question={String(priorUser?.content || "")}
+                          reply={presentReply(item.content)}
+                          sources={item.sources || []}
+                          sessionId={sessionId}
+                        />
+                      ) : null}
                       <button
                         type="button"
                         className={`pin-side${pinned && presentReply(item.content) === pinned ? " on" : ""}`}
@@ -572,7 +735,7 @@ export default function PlaygroundPage() {
           </div>
         )}
       </div>
-      <div className={`shrink-0 border-t border-leaf/10 bg-paper/90 py-3${empty ? " px-4" : " px-4 sm:px-6 lg:px-10 xl:px-14"}`}>
+      <div className={`relative z-20 shrink-0 border-t border-leaf/10 bg-paper/90 py-3${empty ? " px-4" : " px-4 sm:px-6 lg:px-10 xl:px-14"}`}>
         {error ? (
           <div className={`mb-2 rounded-lg border border-accent/30 bg-white px-3 py-2 text-sm text-accent${empty ? " mx-auto max-w-2xl" : " max-w-5xl"}`}>
             {error}
@@ -621,19 +784,83 @@ export default function PlaygroundPage() {
                 </select>
               </label>
             ) : null}
-            <div className="flex items-end gap-2">
+            {mention ? (
+              <ul
+                ref={mentionListRef}
+                className="max-h-[min(18rem,45vh)] overflow-y-auto rounded-xl border border-leaf/20 bg-paper py-1"
+                role="listbox"
+                aria-label="Ruang knowledge"
+              >
+                {mentionHits.length ? (
+                  mentionHits.map((app, index) => (
+                    <li key={app.id}>
+                      <button
+                        type="button"
+                        role="option"
+                        aria-selected={index === mentionIndex}
+                        className={`flex w-full flex-col px-3 py-2 text-left text-sm ${
+                          index === mentionIndex ? "bg-leaf/15" : "hover:bg-white"
+                        }`}
+                        onMouseEnter={() => setMentionIndex(index)}
+                        onMouseDown={(event) => {
+                          event.preventDefault();
+                          event.stopPropagation();
+                          pickRoom(app);
+                        }}
+                      >
+                        <span className="font-medium text-ink">{app.title || app.id}</span>
+                        <span className="text-xs text-ink-soft">@{app.id}</span>
+                      </button>
+                    </li>
+                  ))
+                ) : (
+                  <li className="px-3 py-2 text-sm text-ink-soft">Tidak ada ruang yang cocok</li>
+                )}
+              </ul>
+            ) : null}
+            <div className="flex min-w-0 items-end gap-2">
               <textarea
                 ref={box}
                 rows={1}
                 value={input}
-                placeholder="Tanya stok, harga Web, piutang, atau order"
+                placeholder="Tanya stok, harga, piutang. Ketik @ untuk pilih ruang"
                 className="max-h-40 min-h-11 flex-1 resize-none border-0 bg-transparent py-2 text-sm text-ink outline-none"
                 onChange={(event) => {
-                  setInput(event.target.value);
+                  const text = event.target.value;
+                  setInput(text);
                   event.target.style.height = "auto";
                   event.target.style.height = `${Math.min(event.target.scrollHeight, 160)}px`;
+                  refreshMention(text, event.target.selectionStart ?? text.length);
+                }}
+                onClick={(event) => refreshMention(event.target.value, event.target.selectionStart ?? 0)}
+                onKeyUp={(event) => {
+                  if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
+                    refreshMention(event.target.value, event.target.selectionStart ?? 0);
+                  }
                 }}
                 onKeyDown={(event) => {
+                  if (mention && mentionHits.length) {
+                    if (event.key === "ArrowDown") {
+                      event.preventDefault();
+                      setMentionIndex((current) => (current + 1) % mentionHits.length);
+                      return;
+                    }
+                    if (event.key === "ArrowUp") {
+                      event.preventDefault();
+                      setMentionIndex((current) => (current - 1 + mentionHits.length) % mentionHits.length);
+                      return;
+                    }
+                    if (event.key === "Enter" || event.key === "Tab") {
+                      event.preventDefault();
+                      pickRoom(mentionHits[mentionIndex] || mentionHits[0]);
+                      return;
+                    }
+                    if (event.key === "Escape") {
+                      event.preventDefault();
+                      setMention(null);
+                      return;
+                    }
+                  }
                   if (event.key === "Enter" && !event.shiftKey) {
                     event.preventDefault();
                     sendText(input);

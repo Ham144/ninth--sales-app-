@@ -4,14 +4,15 @@ import test from "node:test";
 import express from "express";
 import jwt from "jsonwebtoken";
 import { applyAllowlist } from "./allowlist.js";
-import { expandEmptyToolReply, presentReply } from "./guardrails.js";
+import { expandEmptyToolReply, isSelfCapabilityQuestion, presentReply } from "./guardrails.js";
 import { createMemoryLimiter } from "./limits.js";
 import { availableModelModes, effectiveLlm, resolveLlm, userContentForModel } from "./llm.js";
-import { runTurn } from "./orchestrator.js";
+import { runTurn, sourceEventsFromTool } from "./orchestrator.js";
+import { openApi, swaggerUiHtml } from "./openapi.js";
 import { createAgentRouter, originError } from "./routes/chat.route.js";
 import { EVAL_QUESTIONS, judge } from "./evalQuestions.js";
 import { toolsForKey } from "./connectionTools.js";
-import { actionFromSession, activeTools, applyStatedQuantities, executeTool, finalizeSalesOrdersResult, lineQuantity, MIDCSI_TOOLS, productTextQuery, PUBLIC_VISITOR_TOOLS, rankHubApps, salesOrderLookup, statedQuantities, wrapToolResult } from "./tools.js";
+import { actionFromSession, activeTools, applyStatedQuantities, executeTool, finalizeSalesOrdersResult, knowledgePrefetch, knowledgeRooms, lineQuantity, markdownImages, MIDCSI_TOOLS, productTextQuery, PUBLIC_VISITOR_TOOLS, rankHubApps, salesOrderLookup, statedQuantities, wrapToolResult } from "./tools.js";
 import { APP_ADVISOR_METADATA } from "../utils/seedHubApps.js";
 
 const AUTH_HTTP_TOOL = {
@@ -41,7 +42,9 @@ function memoryStore(tenant = structuredClone(publicTenant)) {
   let seq = 1;
   const audits = [];
   const keys = new Map();
+  const feedbacks = [];
   return {
+    feedbacks,
     audits,
     keys,
     tenant,
@@ -73,6 +76,20 @@ function memoryStore(tenant = structuredClone(publicTenant)) {
     },
     async findApiKeyById(id) {
       return [...keys.values()].find((row) => String(row._id) === String(id)) || null;
+    },
+    async saveFeedback(row) {
+      const saved = { ...row, _id: `f${seq++}` };
+      feedbacks.push(saved);
+      return saved;
+    },
+    async listFeedback(filter = {}) {
+      return feedbacks.filter((row) => !filter.status || row.status === filter.status);
+    },
+    async updateFeedback(id, patch) {
+      const row = feedbacks.find((item) => item._id === id);
+      if (!row) return null;
+      Object.assign(row, patch);
+      return row;
     },
   };
 }
@@ -258,6 +275,76 @@ test("actionFromSession hanya mengambil draf SO yang siap", () => {
     ]),
     null,
   );
+});
+
+test("beberapa ruang knowledge yang skornya dekat ditandai ambiguous", () => {
+  const close = knowledgeRooms([
+    { appId: "invoice-ril", appTitle: "invoice RIL", title: "IK RIL", score: 0.81 },
+    { appId: "invoice-csi", appTitle: "invoice CSI", title: "IK CSI", score: 0.77 },
+  ]);
+  assert.equal(close.ambiguous, true);
+  assert.equal(close.rooms.length, 2);
+  const far = knowledgeRooms([
+    { appId: "invoice-ril", appTitle: "invoice RIL", title: "IK RIL", score: 0.9 },
+    { appId: "midcsi", appTitle: "MIDCSI", title: "lain", score: 0.2 },
+  ]);
+  assert.equal(far.ambiguous, false);
+  assert.equal(knowledgeRooms([{ appId: "invoice-ril", score: 0.8, title: "satu" }]).ambiguous, false);
+});
+
+test("markdown knowledge menyimpan url gambar tutorial", () => {
+  const rows = markdownImages("Klik New.\n![Menu Items](/uploads/ik-items.png)\nLalu OK.");
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].url, "/uploads/ik-items.png");
+  assert.equal(rows[0].alt, "Menu Items");
+});
+
+test("pertanyaan kemampuan copilot dijawab dari daftar tool, bukan fallback", async () => {
+  assert.equal(isSelfCapabilityQuestion("fitur apa yang kau punya"), true);
+  assert.equal(isSelfCapabilityQuestion("apa fitur invoice RIL"), false);
+  let called = 0;
+  const session = { messages: [] };
+  const result = await runTurn({
+    tenant: publicTenant,
+    session,
+    message: "fitur apa yang kau punya",
+    limiter: createMemoryLimiter(),
+    env: { LLM_API_KEY: "test", LLM_BASE_URL: "https://openrouter.ai/api/v1" },
+    complete: async () => {
+      called += 1;
+      return {
+        content: "Saya belum bisa menyelesaikan permintaan itu dari data yang tersedia.",
+        usage: { total_tokens: 1 },
+      };
+    },
+  });
+  assert.equal(called, 0);
+  assert.match(result.reply, /copilot staf CSI Hub/i);
+  assert.match(result.reply, /search_knowledge|search_products|hub_apps/);
+  assert.equal(result.reply.includes("Saya belum bisa menyelesaikan"), false);
+});
+
+test("search_knowledge SOP tidak wajib appId", () => {
+  const tool = MIDCSI_TOOLS.find((item) => item.name === "search_knowledge");
+  assert.deepEqual(tool.parameters.required, ["q"]);
+  assert.equal(Boolean(knowledgePrefetch("intruksi kerja Penilaian Supplier gimana")?.q), true);
+  assert.equal(knowledgePrefetch("stok kipas"), null);
+});
+
+test("sumber hub_apps memakai id aplikasi ter-rank, bukan midcsi", () => {
+  const events = sourceEventsFromTool("hub_apps", { query: "invoice RIL" }, {
+    data: { apps: [{ id: "invoice-ril", title: "invoice RIL" }, { id: "invoice-csi", title: "invoice CSI" }] },
+  });
+  assert.deepEqual(
+    events.map((row) => row.appId),
+    ["invoice-ril", "invoice-csi"],
+  );
+  const knowledge = sourceEventsFromTool(
+    "search_knowledge",
+    { q: "barang masuk", appId: "invoice-ril" },
+    { data: [{ slug: "sop-ril", appId: "invoice-ril" }] },
+  );
+  assert.equal(knowledge[0].appId, "invoice-ril");
 });
 
 test("buat so hanya cocok ke s-bit", () => {
@@ -576,6 +663,15 @@ test("staf internal tidak memakai kuota harian", async () => {
   assert.equal(await limiter.getSpent("midcsi"), 1000);
 });
 
+test("openapi integrasi memuat chat dan katalog publik", () => {
+  assert.equal(openApi.openapi, "3.0.3");
+  assert.ok(openApi.paths["/api/v1/agent/token"].post);
+  assert.ok(openApi.paths["/api/v1/agent/chat"].post);
+  assert.ok(openApi.paths["/api/v1/agent/capabilities"].get);
+  assert.ok(openApi.paths["/api/v1/public/products"].get);
+  assert.equal(swaggerUiHtml("/api/v1/agent/openapi.json").includes("swagger-ui"), true);
+});
+
 test("origin production kosong ditolak", () => {
   assert.equal(originError({ allowedOrigins: [] }, undefined, "production")?.includes("Origin"), true);
   assert.equal(originError({ allowedOrigins: ["https://toko.example"] }, "https://evil.example", "production"), "Origin tidak diizinkan");
@@ -625,6 +721,14 @@ test("chat token dan sesi lewat HTTP", async () => {
   );
   const { server, url } = await listen(app);
   try {
+    const spec = await fetch(`${url}/api/v1/agent/openapi.json`);
+    assert.equal(spec.status, 200);
+    const specBody = await spec.json();
+    assert.ok(specBody.paths["/api/v1/agent/token"]);
+    const docs = await fetch(`${url}/api/v1/agent/docs`);
+    assert.equal(docs.status, 200);
+    assert.equal(String(docs.headers.get("content-type") || "").includes("html"), true);
+
     const minted = await fetch(`${url}/api/v1/agent/token`, {
       method: "POST",
       headers: { "content-type": "application/json", "x-api-key": "CSIOPEN_demo" },
@@ -686,12 +790,18 @@ test("chat token dan sesi lewat HTTP", async () => {
     assert.equal(listBody.sessions.length, 1);
     assert.match(listBody.sessions[0].title, /ada cat/);
 
-    const again = await fetch(`${url}/api/v1/agent/chat`, {
+    const missingVisitor = await fetch(`${url}/api/v1/agent/chat`, {
       method: "POST",
       headers: { "content-type": "application/json", "x-api-key": "CSIOPEN_demo" },
       body: JSON.stringify({ message: "lagi", stream: false }),
     });
-    assert.equal(again.status, 401);
+    assert.equal(missingVisitor.status, 400);
+    const again = await fetch(`${url}/api/v1/agent/chat`, {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-api-key": "CSIOPEN_demo" },
+      body: JSON.stringify({ visitorId: "visitor-1", message: "lagi", stream: false }),
+    });
+    assert.equal(again.status, 200);
   } finally {
     await new Promise((resolve) => server.close(resolve));
   }
@@ -936,6 +1046,83 @@ test("token koneksi membatasi capabilities", async () => {
       },
     });
     assert.equal(denied.status, 403);
+
+    const direct = await fetch(`${url}/api/v1/agent/chat`, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        "x-api-key": "CSIOPEN_narrow",
+        origin: "https://toko.example",
+      },
+      body: JSON.stringify({ visitorId: "v1", message: "halo", stream: false }),
+    });
+    const directBody = await direct.json();
+    assert.equal(direct.status, 200);
+    assert.equal(directBody.reply, "ok");
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
+
+test("staf kirim dislike, hanya IT yang membaca antrian", async () => {
+  const store = memoryStore();
+  const staffAuth = (req, _res, next) => {
+    req.user =
+      req.headers["x-role"] === "IT"
+        ? { _id: "it1", username: "it", description: "IT" }
+        : { _id: "s1", username: "andi", description: "sales" };
+    next();
+  };
+  const itGate = (req, res, next) => {
+    if (req.user?.description !== "IT") return res.status(403).json({ message: "Hanya user IT" });
+    next();
+  };
+  const app = express();
+  app.use(express.json());
+  app.use(
+    "/api/v1/agent",
+    createAgentRouter({
+      store,
+      jwtSecret: "test-secret",
+      nodeEnv: "test",
+      authenticate: staffAuth,
+      requireIT: itGate,
+    }),
+  );
+  const { server, url } = await listen(app);
+  try {
+    const created = await fetch(`${url}/api/v1/agent/feedback`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        question: "pakai aplikasi apa untuk invoice RIL",
+        reply: "Pakai MIDCSI",
+        note: "harusnya invoice RIL",
+        sources: [{ name: "hub_apps", appId: "midcsi" }],
+        sessionId: "s1",
+      }),
+    });
+    assert.equal(created.status, 201);
+    const staffList = await fetch(`${url}/api/v1/agent/admin/feedback`);
+    assert.equal(staffList.status, 403);
+    const itList = await fetch(`${url}/api/v1/agent/admin/feedback`, { headers: { "x-role": "IT" } });
+    const body = await itList.json();
+    assert.equal(itList.status, 200);
+    assert.equal(body.data.length, 1);
+    assert.equal(body.data[0].username, "andi");
+    assert.equal(body.data[0].question, "pakai aplikasi apa untuk invoice RIL");
+    assert.equal(body.data[0].reply, "Pakai MIDCSI");
+    assert.equal(body.data[0].note, "harusnya invoice RIL");
+    assert.equal(body.data[0].sources[0].appId, "midcsi");
+    const marked = await fetch(`${url}/api/v1/agent/admin/feedback/${body.data[0]._id}`, {
+      method: "PATCH",
+      headers: { "content-type": "application/json", "x-role": "IT" },
+      body: JSON.stringify({ status: "reviewed" }),
+    });
+    assert.equal(marked.status, 200);
+    const open = await fetch(`${url}/api/v1/agent/admin/feedback?status=open`, { headers: { "x-role": "IT" } });
+    const openBody = await open.json();
+    assert.equal(openBody.data.length, 0);
   } finally {
     await new Promise((resolve) => server.close(resolve));
   }

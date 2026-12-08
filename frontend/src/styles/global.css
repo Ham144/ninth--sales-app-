@@ -917,6 +917,20 @@ th {
 .knowledge-rules li + li {
   margin-top: 0.2rem;
 }
+.knowledge-room-warn {
+  margin: 0 0 0.75rem;
+  padding: 0.7rem 0.85rem;
+  border: 1px solid rgba(176, 72, 48, 0.45);
+  border-radius: 0.55rem;
+  background: rgba(176, 72, 48, 0.08);
+  color: var(--ink);
+  font-size: 0.85rem;
+  line-height: 1.45;
+}
+.knowledge-room-warn strong {
+  display: block;
+  margin-bottom: 0.2rem;
+}
 
 .knowledge-custom-tag {
   display: flex;

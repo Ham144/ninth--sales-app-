@@ -44,6 +44,7 @@ export async function runTurnViaAiService({
   env = process.env,
   fetchImpl = globalThis.fetch,
   llm = null,
+  knowledgeAppId = null,
 }) {
   const base = String(env.AI_SERVICE_URL || "").replace(/\/$/, "");
   const tools = activeTools(tenant, customerId, toolAllowlist).map((tool) => ({
@@ -66,6 +67,7 @@ export async function runTurnViaAiService({
       customer_id: customerId || null,
       model_mode: session.modelMode || "pas",
       visibility: tenant.audience === "public" ? "public" : null,
+      knowledgeAppId: knowledgeAppId || null,
       toolsStrict: Array.isArray(toolAllowlist) || tenant.audience === "public",
       memory_window: tenant.memoryWindowSize || 12,
       llm: llm
@@ -87,7 +89,15 @@ export async function runTurnViaAiService({
   let streamError = null;
   await consumeNamedSse(response.body, (event, data) => {
     if (event === "token") onEvent?.({ type: "token", text: data.text });
-    if (event === "tool") onEvent?.({ type: "tool", name: data.name, appId: data.appId || "" });
+    if (event === "tool") {
+      onEvent?.({
+        type: "tool",
+        name: data.name,
+        appId: data.appId || "",
+        scope: data.scope || "",
+        slugs: Array.isArray(data.slugs) ? data.slugs : [],
+      });
+    }
     if (event === "done") done = data;
     if (event === "error") streamError = data?.message || "ai-service error";
   });

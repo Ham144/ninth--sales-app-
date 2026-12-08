@@ -93,7 +93,7 @@ for (const service of SERVICES) {
   }
 }
 
-export default function ConfigPage() {
+export default function KonfigurasiSoapPage() {
   const [form, setForm] = useState(emptyForm);
   const [openIndex, setOpenIndex] = useState(0);
   const [passwordConfigured, setPasswordConfigured] = useState({});

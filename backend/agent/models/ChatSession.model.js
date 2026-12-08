@@ -9,6 +9,7 @@ const messageSchema = new mongoose.Schema(
     toolName: String,
     toolCalls: { type: [mongoose.Schema.Types.Mixed], default: undefined },
     action: { type: mongoose.Schema.Types.Mixed, default: undefined },
+    sources: { type: [mongoose.Schema.Types.Mixed], default: undefined },
     createdAt: { type: Date, default: Date.now },
   },
   { _id: false },

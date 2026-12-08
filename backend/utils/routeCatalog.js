@@ -1,0 +1,154 @@
+/** Walk Express 4 routers. FastAPI-style catalog without writing each path. */
+
+export const PUBLIC_API_BASE = "https://s-bit2.muara.co.id/open";
+
+function joinPath(prefix, child) {
+  if (!child || child === "/") return prefix || "/";
+  const left = String(prefix || "").replace(/\/$/, "");
+  const right = String(child).startsWith("/") ? child : `/${child}`;
+  const joined = `${left}${right}`.replace(/\/{2,}/g, "/");
+  return joined || "/";
+}
+
+function mountPath(layer) {
+  if (typeof layer.path === "string" && layer.path) return layer.path;
+  if (layer.regexp?.fast_slash) return "";
+  const source = layer.regexp?.source;
+  if (!source || source === "^\\/?(?=\\/|$)") return "";
+  const stripped = source
+    .replace(/^\^/, "")
+    .replace(/\\\/\?\(\?=\\\/\|\$\)$/, "")
+    .replace(/\(\?=\\\/\|\$\)$/, "")
+    .replace(/\\\//g, "/");
+  if (!stripped || stripped.includes("(") || stripped.includes("[")) return "";
+  return stripped.startsWith("/") ? stripped : `/${stripped}`;
+}
+
+function openApiPath(expressPath) {
+  return String(expressPath).replace(/:([A-Za-z0-9_]+)/g, "{$1}");
+}
+
+function walk(stack, prefix, out) {
+  if (!Array.isArray(stack)) return;
+  for (const layer of stack) {
+    if (layer.route) {
+      const full = joinPath(prefix, layer.route.path);
+      if (!full || full === "*" || full.includes("*")) continue;
+      const methods = Object.keys(layer.route.methods || {})
+        .filter((method) => method !== "_all")
+        .map((method) => method.toUpperCase());
+      const middlewares = (layer.route.stack || []).map((item) => item.name).filter(Boolean);
+      for (const method of methods) {
+        if (method === "HEAD") continue;
+        out.push({ method, path: full, openapiPath: openApiPath(full), middlewares });
+      }
+      continue;
+    }
+    if ((layer.name === "router" || layer.name === "bound dispatch") && layer.handle?.stack) {
+      walk(layer.handle.stack, joinPath(prefix, mountPath(layer)), out);
+    }
+  }
+}
+
+export function listExpressRoutes(app) {
+  const stack = app._router?.stack || app.router?.stack || [];
+  const out = [];
+  walk(stack, "", out);
+  const seen = new Set();
+  return out.filter((row) => {
+    const key = `${row.method} ${row.openapiPath}`;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
+function tagFor(path) {
+  const parts = path.split("/").filter(Boolean);
+  if (parts[0] === "api" && parts[1] === "v1" && parts[2]) return `v1 / ${parts[2]}`;
+  if (parts[0] === "api" && parts[1]) return parts[1];
+  return "lain";
+}
+
+function authHint(middlewares) {
+  const names = new Set(middlewares || []);
+  if (names.has("apiKeyAuth") || names.has("publicCatalogKeyAuth")) return "x-api-key";
+  if (names.has("authenticate") || names.has("requireIT")) return "Bearer hub JWT / cookie";
+  return "";
+}
+
+export function openapiFromApp(app, { curated } = {}) {
+  const paths = {};
+  for (const row of listExpressRoutes(app)) {
+    if (row.path === "/api/openapi.json" || row.path === "/api/docs" || row.path === "/api/postman.json") continue;
+    const pathKey = row.openapiPath;
+    const curatedOp = curated?.paths?.[pathKey]?.[row.method.toLowerCase()];
+    const params = [...String(row.path).matchAll(/:([A-Za-z0-9_]+)/g)].map((match) => ({
+      name: match[1],
+      in: "path",
+      required: true,
+      schema: { type: "string" },
+    }));
+    const auth = authHint(row.middlewares);
+    paths[pathKey] = paths[pathKey] || {};
+    paths[pathKey][row.method.toLowerCase()] = curatedOp || {
+      tags: [tagFor(row.path)],
+      summary: `${row.method} ${pathKey}`,
+      description: auth ? `Auth: ${auth}` : undefined,
+      parameters: params.length ? params : undefined,
+      responses: { 200: { description: "OK" } },
+    };
+  }
+  return {
+    openapi: "3.0.3",
+    info: {
+      title: "CSI Hub API",
+      version: "1.0.0",
+      description:
+        "Digenerate dari route Express yang terpasang. Body/query detail hanya ada pada path yang punya spec kurasi (agent + katalog publik). Import Postman: GET /api/postman.json",
+    },
+    servers: [{ url: PUBLIC_API_BASE, description: "Production /open (tanpa /so)" }],
+    paths,
+  };
+}
+
+export function postmanFromApp(app, { name = "CSI Hub API", baseUrl = "{{baseUrl}}" } = {}) {
+  const groups = new Map();
+  for (const row of listExpressRoutes(app)) {
+    if (row.path === "/api/openapi.json" || row.path === "/api/docs" || row.path === "/api/postman.json") continue;
+    const tag = tagFor(row.path);
+    if (!groups.has(tag)) groups.set(tag, []);
+    const headers = [];
+    const auth = authHint(row.middlewares);
+    if (auth === "x-api-key") headers.push({ key: "x-api-key", value: "{{apiKey}}" });
+    if (auth.startsWith("Bearer")) headers.push({ key: "Authorization", value: "Bearer {{hubToken}}" });
+    if (row.method !== "GET" && row.method !== "DELETE") {
+      headers.push({ key: "Content-Type", value: "application/json" });
+    }
+    groups.get(tag).push({
+      name: `${row.method} ${row.path}`,
+      request: {
+        method: row.method,
+        header: headers,
+        url: `${baseUrl}${row.path}`,
+        body:
+          row.method === "GET" || row.method === "DELETE"
+            ? undefined
+            : { mode: "raw", raw: "{}" },
+      },
+    });
+  }
+  return {
+    info: {
+      name,
+      schema: "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+      description: "Auto dari Express. Import: File → Import → Link atau file /api/postman.json",
+    },
+    variable: [
+      { key: "baseUrl", value: PUBLIC_API_BASE },
+      { key: "apiKey", value: "CSIOPEN_" },
+      { key: "hubToken", value: "" },
+    ],
+    item: [...groups.entries()].map(([tag, item]) => ({ name: tag, item })),
+  };
+}

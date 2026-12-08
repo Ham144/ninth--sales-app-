@@ -436,6 +436,6 @@ function startCronProduct() {
     }
   });
 }
-startCronProduct();
+// startCronProduct();
 
 export default startCronProduct;

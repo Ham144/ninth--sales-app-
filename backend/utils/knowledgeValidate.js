@@ -36,11 +36,14 @@ export function assertKnowledgeDoc(body = {}) {
   const content = String(body.content || "").trim();
   const summary = String(body.summary || "").trim();
   const docType = body.docType;
-  const tags = Array.isArray(body.tags) ? body.tags.filter(Boolean) : [];
   const warnings = [];
 
-  if (docType !== "howto" && docType !== "technical") {
+  if (docType != null && docType !== "howto" && docType !== "technical") {
     throw new KnowledgeValidateError("docType harus howto atau technical");
+  }
+  const appId = String(body.appId || "").trim();
+  if (!appId) {
+    throw new KnowledgeValidateError("Pilih satu ruang. Ruang dipilih manual dan menjadi dinding pencarian.");
   }
   if (!title) throw new KnowledgeValidateError("Judul wajib");
   if (title.length > MAX_KNOWLEDGE_TITLE_CHARS) {
@@ -59,11 +62,6 @@ export function assertKnowledgeDoc(body = {}) {
   }
   if (summary.length > MAX_KNOWLEDGE_SUMMARY_CHARS) {
     throw new KnowledgeValidateError(`Ringkasan maksimal ${MAX_KNOWLEDGE_SUMMARY_CHARS} karakter`);
-  }
-  if (!tags.length) {
-    throw new KnowledgeValidateError(
-      "Tandai minimal satu aplikasi atau Others. Tanpa tag, knowledge tidak tertaut dan mudah jadi dump acak.",
-    );
   }
   if (body.visibility != null && body.visibility !== "public" && body.visibility !== "internal") {
     throw new KnowledgeValidateError("visibility harus public atau internal");

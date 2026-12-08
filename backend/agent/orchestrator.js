@@ -3,8 +3,16 @@
  * not injected, the turn runs only in ai-service (Python). The Node loop below
  * remains for unit tests that inject complete/execute — not a staging fallback.
  */
+import { exactNeedles } from "../utils/knowledgeIndex.js";
 import { aiServiceEnabled, runTurnViaAiService } from "./aiServiceClient.js";
-import { BUDGET_MESSAGE, expandEmptyToolReply, presentReply, systemPromptFor } from "./guardrails.js";
+import {
+  BUDGET_MESSAGE,
+  capabilityReply,
+  expandEmptyToolReply,
+  isSelfCapabilityQuestion,
+  presentReply,
+  systemPromptFor,
+} from "./guardrails.js";
 import { completeChat, normalizeModelMode, openAiTools, resolveLlm, toLlmMessages } from "./llm.js";
 import { windowMessages } from "./memory.js";
 import {
@@ -16,6 +24,49 @@ import {
   salesOrderLookup,
   wrapToolResult,
 } from "./tools.js";
+
+function knowledgeSlugs(payload) {
+  const rows = Array.isArray(payload?.data) ? payload.data : [];
+  const out = [];
+  for (const row of rows) {
+    const slug = String(row?.slug || "").trim();
+    if (slug && !out.includes(slug)) out.push(slug);
+  }
+  return out;
+}
+
+export function sourceEventsFromTool(name, args = {}, payload = null) {
+  if (name === "search_knowledge") {
+    const slugs = knowledgeSlugs(payload);
+    const rooms = [
+      ...new Set(
+        [args?.appId, ...(Array.isArray(payload?.data) ? payload.data.map((row) => row?.appId) : [])]
+          .map((value) => String(value || "").trim())
+          .filter(Boolean),
+      ),
+    ];
+    if (!rooms.length) {
+      return [
+        {
+          type: "tool",
+          name,
+          appId: "",
+          scope: exactNeedles(args?.q).length ? "exact" : "missing",
+          slugs,
+        },
+      ];
+    }
+    return rooms.map((appId) => ({ type: "tool", name, appId, scope: "room", slugs }));
+  }
+  if (name === "hub_apps") {
+    const apps = payload?.data?.apps || payload?.apps || [];
+    return apps
+      .map((app) => String(app?.id || "").trim())
+      .filter(Boolean)
+      .map((appId) => ({ type: "tool", name: "hub_apps", appId, scope: "catalog" }));
+  }
+  return [{ type: "tool", name, appId: "", scope: "" }];
+}
 
 function chunkText(text, size = 48) {
   const chunks = [];
@@ -36,6 +87,7 @@ export async function runTurn({
   execute = executeTool,
   onEvent,
   env = process.env,
+  knowledgeAppId = null,
 }) {
   const text = String(message || "").trim();
   if (!text) {
@@ -78,7 +130,16 @@ export async function runTurn({
   session.modelMode = normalizeModelMode(session.modelMode);
   const llm = resolveLlm(tenant, env, session.modelMode);
   const completeFn = complete || completeChat;
-  const executeFn = execute || executeTool;
+  const baseExecute = execute || executeTool;
+  const executeFn = async (input) => {
+    if (knowledgeAppId && input?.tool?.name === "search_knowledge") {
+      return baseExecute({
+        ...input,
+        args: { ...(input.args || {}), appId: knowledgeAppId },
+      });
+    }
+    return baseExecute(input);
+  };
   const injected = complete !== completeChat || execute !== executeTool;
   if (aiServiceEnabled(env) && !injected) {
     return runTurnViaAiService({
@@ -91,6 +152,7 @@ export async function runTurn({
       env,
       fetchImpl,
       llm,
+      knowledgeAppId,
     });
   }
   const tools = activeTools(tenant, customerId, toolAllowlist);
@@ -107,6 +169,23 @@ export async function runTurn({
         onEvent({ type: "token", text: piece });
       }
     : undefined;
+  if (isSelfCapabilityQuestion(text)) {
+    const reply = capabilityReply(tools);
+    session.messages.push({
+      role: "assistant",
+      content: reply,
+      createdAt: new Date().toISOString(),
+    });
+    for (const piece of chunkText(reply)) emitToken?.(piece);
+    return {
+      reply,
+      toolCallsUsed: [],
+      tokensUsed: 0,
+      action: null,
+      handoffRequested: Boolean(session.handoffRequested),
+      budgetExceeded: false,
+    };
+  }
   const orderLookup = salesOrderLookup(text);
   const orderTool = orderLookup && tools.find((tool) => tool.name === "sales_orders");
   if (orderTool) {
@@ -149,10 +228,10 @@ export async function runTurn({
   }
 
   const knowledgeLookup = !orderLookup ? knowledgePrefetch(text) : null;
+  if (knowledgeLookup && knowledgeAppId) knowledgeLookup.appId = knowledgeAppId;
   const knowledgeTool =
     knowledgeLookup && tools.find((tool) => tool.name === "search_knowledge");
   if (knowledgeTool) {
-    onEvent?.({ type: "tool", name: "search_knowledge" });
     const started = Date.now();
     const result = await executeFn({
       tool: knowledgeTool,
@@ -162,6 +241,9 @@ export async function runTurn({
       upstream: tenant.upstream,
       limiter,
     });
+    for (const event of sourceEventsFromTool("search_knowledge", knowledgeLookup, result?.payload)) {
+      onEvent?.(event);
+    }
     toolCallsUsed.push({
       name: "search_knowledge",
       args: knowledgeLookup,
@@ -246,7 +328,7 @@ export async function runTurn({
       const name = call.function?.name || call.name;
       const tool = tools.find((item) => item.name === name);
       const args = parseArgs(call.function?.arguments ?? call.arguments);
-      onEvent?.({ type: "tool", name });
+      if (name === "search_knowledge" && knowledgeAppId) args.appId = knowledgeAppId;
       const started = Date.now();
       const result = tool
         ? await executeFn({
@@ -261,6 +343,7 @@ export async function runTurn({
             payload: { error: "Tool tidak dikenal" },
             observedAt: new Date().toISOString(),
           };
+      for (const event of sourceEventsFromTool(name, args, result?.payload)) onEvent?.(event);
       if (result.handoff) session.handoffRequested = true;
       toolCallsUsed.push({
         name,

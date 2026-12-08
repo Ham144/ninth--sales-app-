@@ -1,5 +1,6 @@
 import jwt from "jsonwebtoken";
 import IntegrationKeyModel from "../models/IntegrationKey.model.js";
+import { loadSoleOrganization, resolveOrgId } from "../utils/resolveRequestOrg.js";
 
 export function bearerToken(req) {
   const header = String(req?.headers?.authorization || "");
@@ -64,9 +65,12 @@ const authenticate = async (req, res, next) => {
       });
     }
 
-    req.user = userInfo;
-    // inject ke req untuk keperluan downstream
+    req.user = userInfo && typeof userInfo === "object" ? userInfo : {};
     req.integrationKey = apiKey;
+    if (!resolveOrgId(req.user.org) && !req.user._id) {
+      const sole = await loadSoleOrganization();
+      if (sole) req.user.org = sole._id;
+    }
     next();
     return;
   }

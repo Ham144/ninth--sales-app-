@@ -133,7 +133,7 @@ export const appExecutors = {
     const query = String(args.query || "").trim();
     const role = String(args.role || "").trim();
     const limit = Math.min(Math.max(Number(args.limit) || 5, 1), 8);
-    const apps = await HubApp.find({ active: true }).sort({ sortOrder: 1, title: 1 }).lean();
+    const apps = await HubApp.find({ active: true, kind: { $ne: "room" } }).sort({ sortOrder: 1, title: 1 }).lean();
     const ranked = rankHubApps(apps, query, role, limit);
     const appIds = ranked.map((entry) => entry.app.id);
     const docs = appIds.length

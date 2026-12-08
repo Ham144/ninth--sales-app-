@@ -8,6 +8,7 @@ export async function fetchData({ xml, username, password, url, SOAPAction }) {
     password,
     url,
     SOAPAction,
+    timeoutMs: 0,
   });
   return res.body;
 }
@@ -23,9 +24,16 @@ export function ntlmExchange({
   timeoutMs = 20000,
 }) {
   return new Promise((resolve, reject) => {
-    const timer = setTimeout(() => {
-      reject(new Error("SOAP timeout — NAV tidak menjawab dalam 20 detik"));
-    }, timeoutMs);
+    const timer =
+      timeoutMs > 0
+        ? setTimeout(() => {
+            reject(
+              new Error(
+                `SOAP timeout — NAV tidak menjawab dalam ${timeoutMs / 1000} detik`,
+              ),
+            );
+          }, timeoutMs)
+        : null;
 
     const options = {
       url,
@@ -45,7 +53,7 @@ export function ntlmExchange({
 
     const send = method === "get" ? httpntlm.get : httpntlm.post;
     send(options, (err, res) => {
-      clearTimeout(timer);
+      if (timer) clearTimeout(timer);
       if (err) return reject(err);
       const body = res?.body;
       resolve({

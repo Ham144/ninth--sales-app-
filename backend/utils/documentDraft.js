@@ -1,16 +1,44 @@
+import fs from "fs/promises";
 import path from "path";
-import mammoth from "mammoth";
-import WordExtractor from "word-extractor";
-import {
-  PdfDraftError,
-  pdfToDraft,
-  savePdfImage,
-  summaryFrom,
-  titleFromFileName,
-  usableTitle,
-} from "./pdfDraft.js";
+import { MAX_KNOWLEDGE_CONTENT_CHARS } from "./knowledgeValidate.js";
 
-const MAX_TEXT_CHARS = 400_000;
+const MAX_TEXT_CHARS = MAX_KNOWLEDGE_CONTENT_CHARS;
+
+function usableTitle(value) {
+  const title = String(value || "").replace(/\s+/g, " ").trim();
+  if (!title) return "";
+  if (/^(untitled|microsoft word|document|pdf|untitled document)$/i.test(title)) return "";
+  return title.slice(0, 140);
+}
+
+function titleFromFileName(fileName) {
+  const base = path
+    .basename(String(fileName || "panduan.pdf"), path.extname(fileName || ""))
+    .replace(/[_-]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  return usableTitle(base) || "Panduan";
+}
+
+function summaryFrom(text, title) {
+  const line = String(text || "")
+    .split("\n")
+    .map((row) => row.replace(/^#+\s*/, "").trim())
+    .find((row) => row && row !== title && !row.startsWith("!["));
+  if (!line) return "";
+  if (line.length <= 180) return line;
+  const cut = line.slice(0, 180);
+  const space = cut.lastIndexOf(" ");
+  return `${(space > 80 ? cut.slice(0, space) : cut).trim()}…`;
+}
+
+async function saveDraftImage(bytes, ext) {
+  const uploadDir = path.join(process.cwd(), "uploads");
+  await fs.mkdir(uploadDir, { recursive: true });
+  const name = `pdf-${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
+  await fs.writeFile(path.join(uploadDir, name), bytes);
+  return `/uploads/${name}`;
+}
 
 export class DocumentDraftError extends Error {
   constructor(message, status = 400) {
@@ -166,6 +194,15 @@ function imageExt(contentType) {
 }
 
 async function docxToDraft(buffer, fileName) {
+  let mammoth;
+  try {
+    mammoth = (await import("mammoth")).default;
+  } catch {
+    throw new DocumentDraftError(
+        "Paket mammoth belum terpasang di server. Jalankan npm install di folder backend.",
+      500,
+    );
+  }
   let result;
   try {
     result = await mammoth.convertToMarkdown(
@@ -173,7 +210,7 @@ async function docxToDraft(buffer, fileName) {
       {
         convertImage: mammoth.images.imgElement(async (image) => {
           const bytes = await image.readAsBuffer();
-          const url = await savePdfImage(bytes, imageExt(image.contentType));
+          const url = await saveDraftImage(bytes, imageExt(image.contentType));
           return { src: url };
         }),
       },
@@ -192,6 +229,7 @@ async function docxToDraft(buffer, fileName) {
 
 async function docToDraft(buffer, fileName) {
   try {
+    const WordExtractor = (await import("word-extractor")).default;
     const extractor = new WordExtractor();
     const document = await extractor.extract(asBuffer(buffer));
     const parts = [
@@ -284,6 +322,16 @@ export async function fileToDraft(buffer, { fileName = "dokumen.txt", mime = "" 
     );
   }
   if (kind === "pdf") {
+    let pdfToDraft;
+    let PdfDraftError;
+    try {
+      ({ PdfDraftError, pdfToDraft } = await import("./pdfDraft.js"));
+    } catch {
+      throw new DocumentDraftError(
+        "Paket PDF (unpdf) belum terpasang di server. Jalankan npm install di folder backend.",
+        500,
+      );
+    }
     try {
       const draft = await pdfToDraft(buffer, { fileName });
       const warnings = [
@@ -292,10 +340,10 @@ export async function fileToDraft(buffer, { fileName = "dokumen.txt", mime = "" 
       ];
       return { ...draft, warnings };
     } catch (error) {
-      if (error instanceof PdfDraftError) {
+      if (PdfDraftError && error instanceof PdfDraftError) {
         throw new DocumentDraftError(error.message, error.status || 400);
       }
-      throw error;
+      throw new DocumentDraftError(error.message || "PDF tidak bisa dibaca", 400);
     }
   }
   if (kind === "csv") {

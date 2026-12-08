@@ -31,12 +31,22 @@ class RetrieveRequest(BaseModel):
     visibility: Literal["public", "internal"] | None = None
 
 
+class PassageImage(BaseModel):
+    alt: str = ""
+    url: str = ""
+
+
 class Passage(BaseModel):
     slug: str
     title: str = ""
     visibility: str | None = None
     score: float = 0
     text: str = ""
+    app_id: str = Field(default="", alias="appId")
+    app_title: str = Field(default="", alias="appTitle")
+    images: list[PassageImage] = Field(default_factory=list)
+
+    model_config = {"populate_by_name": True}
 
 
 class RetrieveResponse(BaseModel):
@@ -67,6 +77,7 @@ class TurnRequest(BaseModel):
     customer_id: str | None = None
     model_mode: ModelMode = "pas"
     visibility: Literal["public", "internal"] | None = None
+    knowledge_app_id: str | None = Field(default=None, alias="knowledgeAppId")
     tools_strict: bool = Field(default=False, alias="toolsStrict")
     tool_callback_url: str | None = None
     memory_window: int = Field(default=12, ge=2, le=40)

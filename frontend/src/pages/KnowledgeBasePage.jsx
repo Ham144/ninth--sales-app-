@@ -11,13 +11,9 @@ import {
   IMPORT_ACCEPT,
   KNOWLEDGE_RULES,
   MAX_KNOWLEDGE_CONTENT_CHARS,
-  TAG_OTHERS,
-  collectCustomCategories,
   formatTagLabel,
   isBlockedSpreadsheet,
   isKnowledgeImportFile,
-  slugifyTag,
-  suggestKnowledgeTags,
   validateImportFile,
   validateKnowledgeDraft,
 } from "../lib/knowledgeRules.js";
@@ -63,17 +59,13 @@ const emptyDraft = (docType = "howto") => ({
   appId: null,
   appTitle: null,
   appUrl: null,
-  docType: docType === "technical" ? "technical" : "howto",
-  visibility: docType === "howto" ? "public" : "internal",
+  docType: "howto",
+  visibility: "internal",
 });
 
-function aiRoleLabel(docType) {
-  return docType === "technical" ? "Teknikal" : "How to use";
-}
-
-export default function BlogDocsPage({
-  heading,
-  description,
+export default function KnowledgeBasePage({
+  heading = "Knowledge Base",
+  description = "Lapisan RAG untuk copilot: SOP, catatan teknis, dan tabel kecil yang di-embed. Data lake adalah gudang mentah terpisah — jangan taruh arsip besar di sini.",
 }) {
   const user = useAuthStore((s) => s.user);
   const canEdit = isIT(user);
@@ -86,11 +78,6 @@ export default function BlogDocsPage({
     () => new URLSearchParams(search).get("doc") || "",
     [search],
   );
-  const aiFromQuery = useMemo(() => {
-    const value = new URLSearchParams(search).get("ai");
-    return value === "technical" || value === "howto" ? value : "";
-  }, [search]);
-
   const [apps, setApps] = useState([]);
   const [docs, setDocs] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -98,7 +85,6 @@ export default function BlogDocsPage({
   const [okMsg, setOkMsg] = useState("");
   const [q, setQ] = useState("");
   const [tagFilter, setTagFilter] = useState(appFromQuery || "all");
-  const [aiFilter, setAiFilter] = useState(aiFromQuery || "all");
   const [mode, setMode] = useState("list"); // list | view | edit
   const [activeId, setActiveId] = useState(null);
   const [draft, setDraft] = useState(emptyDraft);
@@ -109,12 +95,12 @@ export default function BlogDocsPage({
   const [fromImport, setFromImport] = useState(false);
   const [pasteText, setPasteText] = useState("");
   const [showCover, setShowCover] = useState(false);
-  const [customTagInput, setCustomTagInput] = useState("");
+  const [roomTitle, setRoomTitle] = useState("");
+  const [creatingRoom, setCreatingRoom] = useState(false);
   const contentRef = useRef(null);
   const coverInputRef = useRef(null);
   const inlineInputRef = useRef(null);
   const fileInputRef = useRef(null);
-  const defaultAiRole = aiFilter === "technical" ? "technical" : "howto";
   const contentLen = String(draft.content || "").length;
 
   const tagLabel = (tag) => formatTagLabel(tag, apps);
@@ -124,14 +110,12 @@ export default function BlogDocsPage({
   }, [appFromQuery]);
 
   useEffect(() => {
-    setAiFilter(aiFromQuery || "all");
-  }, [aiFromQuery]);
-
-  useEffect(() => {
-    if (!docFromQuery) return;
-    setActiveId(docFromQuery);
+    if (!docFromQuery || !docs.length) return;
+    const hit = docs.find((doc) => doc._id === docFromQuery || doc.slug === docFromQuery);
+    if (!hit) return;
+    setActiveId(hit._id);
     setMode("view");
-  }, [docFromQuery]);
+  }, [docFromQuery, docs]);
 
   const load = async () => {
     setLoading(true);
@@ -154,38 +138,16 @@ export default function BlogDocsPage({
     load();
   }, []);
 
-  const appIds = useMemo(() => new Set(apps.map((a) => a.id)), [apps]);
-  const customCategories = useMemo(
-    () => collectCustomCategories(docs, apps),
-    [docs, apps],
-  );
-  const draftCustomTags = useMemo(
-    () => (draft.tags || []).filter((tag) => tag !== TAG_OTHERS && !appIds.has(tag)),
-    [draft.tags, appIds],
-  );
-
   const filtered = useMemo(() => {
     const term = q.trim().toLowerCase();
     return docs.filter((doc) => {
-      const tags = doc.tags || [];
-      if (aiFilter === "howto" || aiFilter === "technical") {
-        if (doc.docType !== aiFilter) return false;
-      }
-      if (tagFilter !== "all") {
-        const matchTag =
-          tags.includes(tagFilter) ||
-          doc.appId === tagFilter ||
-          (tagFilter === TAG_OTHERS &&
-            (tags.includes(TAG_OTHERS) ||
-              (!doc.appId && !tags.some((t) => appIds.has(t)))));
-        if (!matchTag) return false;
-      }
+      if (tagFilter !== "all" && doc.appId !== tagFilter) return false;
       if (!term) return true;
       return `${doc.title} ${doc.summary} ${doc.content} ${(doc.tags || []).join(" ")}`
         .toLowerCase()
         .includes(term);
     });
-  }, [docs, q, tagFilter, aiFilter, appIds]);
+  }, [docs, q, tagFilter]);
   
   const active = docs.find((d) => d._id ===  activeId);
 
@@ -200,23 +162,22 @@ export default function BlogDocsPage({
   };
 
   const openView = (id) => {
+    if (mode === "edit" && activeId && activeId !== id) {
+      if (!window.confirm("Tutup editor? Perubahan yang belum disimpan hilang.")) return;
+    }
+    setFromImport(false);
     setActiveId(id);
     setMode("view");
     setOkMsg("");
   };
 
   const appPreset = () => {
-    const preset =
-      tagFilter !== "all" && tagFilter !== TAG_OTHERS
-        ? apps.find((p) => p.id === tagFilter)
-        : null;
+    const filterId = tagFilter !== "all" ? tagFilter : null;
+    const preset = filterId ? apps.find((p) => p.id === filterId) : null;
+    const appId = preset?.id || filterId || null;
     return {
-      tags: preset
-        ? [preset.id]
-        : tagFilter === TAG_OTHERS
-          ? [TAG_OTHERS]
-          : [],
-      appId: preset?.id || null,
+      tags: appId ? [appId] : [],
+      appId,
       appTitle: preset?.title || null,
       appUrl: preset?.url || null,
     };
@@ -224,94 +185,32 @@ export default function BlogDocsPage({
 
   const openEdit = (doc) => {
     if (!requireIT()) return;
-    const docType = doc.docType === "technical" ? "technical" : "howto";
     setDraft({
       title: doc.title || "",
       summary: doc.summary || "",
       content: doc.content || "",
       coverImage: doc.coverImage || "",
-      tags: doc.tags?.length ? [...doc.tags] : doc.appId ? [doc.appId] : [],
+      tags: doc.appId ? [doc.appId] : [],
       appId: doc.appId || null,
       appTitle: doc.appTitle || null,
       appUrl: doc.appUrl || null,
-      docType,
-      visibility:
-        doc.visibility === "public" || doc.visibility === "internal"
-          ? doc.visibility
-          : docType === "howto"
-            ? "public"
-            : "internal",
+      docType: "howto",
+      visibility: doc.visibility === "public" ? "public" : "internal",
     });
     setFromImport(false);
     setActiveId(doc._id);
     setMode("edit");
   };
 
-  const syncAppFields = (tags) => {
-    const appTag = tags.find((t) => t !== TAG_OTHERS && appIds.has(t));
-    const app = apps.find((p) => p.id === appTag);
-    const hasAppOrOthers = Boolean(appTag) || tags.includes(TAG_OTHERS);
-    return {
-      tags: hasAppOrOthers ? tags : [...tags, TAG_OTHERS],
+  const setAppCategory = (tag) => {
+    const app = apps.find((p) => p.id === tag);
+    setDraft((prev) => ({
+      ...prev,
+      tags: app ? [app.id] : [],
       appId: app?.id || null,
       appTitle: app?.title || null,
       appUrl: app?.url || null,
-    };
-  };
-
-  /** App / Others: single selection. Custom categories stay. */
-  const setAppCategory = (tag) => {
-    setDraft((prev) => {
-      const custom = prev.tags.filter((t) => t !== TAG_OTHERS && !appIds.has(t));
-      if (tag === TAG_OTHERS) {
-        return {
-          ...prev,
-          tags: [...custom, TAG_OTHERS],
-          appId: null,
-          appTitle: null,
-          appUrl: null,
-        };
-      }
-      const app = apps.find((p) => p.id === tag);
-      return {
-        ...prev,
-        tags: [...custom, tag],
-        appId: app?.id || null,
-        appTitle: app?.title || null,
-        appUrl: app?.url || null,
-      };
-    });
-  };
-
-  const toggleCustomTag = (tag) => {
-    const slug = slugifyTag(tag);
-    if (!slug || slug === TAG_OTHERS || appIds.has(slug)) return;
-    setDraft((prev) => {
-      const has = prev.tags.includes(slug);
-      const tags = has
-        ? prev.tags.filter((t) => t !== slug)
-        : [...prev.tags, slug];
-      return { ...prev, ...syncAppFields(tags) };
-    });
-  };
-
-  const addCustomTagFromInput = () => {
-    const slug = slugifyTag(customTagInput);
-    if (!slug) {
-      setError("Kategori custom kosong / tidak valid");
-      return;
-    }
-    if (slug === TAG_OTHERS || appIds.has(slug)) {
-      setAppCategory(slug === TAG_OTHERS ? TAG_OTHERS : slug);
-      setCustomTagInput("");
-      return;
-    }
-    setDraft((prev) => {
-      if (prev.tags.includes(slug)) return prev;
-      return { ...prev, ...syncAppFields([...prev.tags, slug]) };
-    });
-    setCustomTagInput("");
-    setError("");
+    }));
   };
 
   const insertAtCursor = (snippet) => {
@@ -355,21 +254,6 @@ export default function BlogDocsPage({
 
   const openImportedDraft = (data, { extra = "", sourceLabel = "berkas" } = {}) => {
     const preset = appPreset();
-    const suggested = suggestKnowledgeTags({
-      apps,
-      fileName: data.fileName || "",
-      title: data.title || "",
-      summary: data.summary || "",
-      content: data.content || "",
-      presetAppId: preset.appId || null,
-    });
-    const looksLikeTable =
-      /\|.+\|/.test(String(data.content || "")) ||
-      String(data.fileName || "")
-        .toLowerCase()
-        .endsWith(".csv");
-    // CSV / tables need more RAG rows → technical cuplikan budget.
-    const importDocType = looksLikeTable ? "technical" : defaultAiRole;
     const matches = (docs || []).filter((doc) => {
       const title = String(doc.title || "")
         .trim()
@@ -381,32 +265,33 @@ export default function BlogDocsPage({
     });
     const replaceId = matches.length === 1 ? matches[0]._id : null;
     setDraft({
-      ...emptyDraft(importDocType),
-      tags: suggested.tags,
-      appId: suggested.appId,
-      appTitle: suggested.appTitle,
-      appUrl: suggested.appUrl,
+      ...emptyDraft(),
+      tags: preset.appId ? [preset.appId] : [],
+      appId: preset.appId,
+      appTitle: preset.appTitle,
+      appUrl: preset.appUrl,
       title: data.title || "",
       summary: data.summary || "",
       content: data.content || "",
-      docType: importDocType,
-      visibility: importDocType === "howto" ? "public" : "internal",
+      visibility: "internal",
     });
     setActiveId(replaceId || null);
     setFromImport(true);
     setShowCover(false);
-    setCustomTagInput("");
+    setRoomTitle("");
     setMode("edit");
     const images = Number(data.imageCount) || 0;
     const warn = Array.isArray(data.warnings) ? data.warnings.filter(Boolean) : [];
-    const tagPreview = suggested.tags.map((tag) => tagLabel(tag)).join(", ");
     const replaceNote = replaceId
-      ? ` Judul sama dengan knowledge yang ada — Simpan akan **mengganti** dokumen lama (bukan dobel).`
+      ? ` Judul sama dengan knowledge yang ada — Simpan akan mengganti dokumen lama.`
       : matches.length > 1
         ? ` Ada beberapa knowledge berjudul sama — pilih yang benar di daftar atau ganti judul.`
         : "";
+    const roomNote = preset.appId
+      ? ` Ruang dari filter: ${preset.appTitle || preset.appId}.`
+      : " Pilih ruang sendiri sebelum simpan. AI tidak menentukan ruang.";
     const notes = [
-      `Draf siap${images ? ` dengan ${images} gambar` : ""} dari ${sourceLabel}. Kategori otomatis: ${tagPreview}. Boleh dibetulkan sebelum simpan.${replaceNote}${extra}`,
+      `Draf siap${images ? ` dengan ${images} gambar` : ""} dari ${sourceLabel}.${roomNote}${replaceNote}${extra}`,
       ...warn,
     ];
     setError("");
@@ -504,6 +389,14 @@ export default function BlogDocsPage({
       });
       return;
     }
+    const roomName = draft.appTitle || draft.appId;
+    if (
+      !window.confirm(
+        `Simpan ke ruang “${roomName}”? Salah ruang membuat AI mencari di dinding yang salah.`,
+      )
+    ) {
+      return;
+    }
     setSaving(true);
     setError("");
     setOkMsg("");
@@ -522,14 +415,17 @@ export default function BlogDocsPage({
       };
       let saved;
       let warnings = [];
+      let replaced = false;
       if (activeId) {
         const res = await hubApi.updateDoc(activeId, body);
         saved = res.data;
         warnings = res.warnings || [];
+        replaced = true;
       } else {
         const res = await hubApi.createDoc(body);
         saved = res.data;
         warnings = res.warnings || [];
+        replaced = Boolean(res.replaced);
       }
       if (!saved?._id) {
         throw new Error("Simpan berhasil tanpa id dokumen — coba muat ulang halaman");
@@ -541,7 +437,9 @@ export default function BlogDocsPage({
       setOkMsg(
         warnings.length
           ? `Tersimpan. Catatan: ${warnings.join(" ")}`
-          : "Knowledge tersimpan dan diindeks untuk AI",
+          : replaced
+            ? "Knowledge lama dengan judul sama diganti dan diindeks ulang"
+            : "Knowledge tersimpan dan diindeks untuk AI",
       );
     } catch (err) {
       setOkMsg("");
@@ -571,12 +469,12 @@ export default function BlogDocsPage({
     }
   };
 
-  const docsHref = ({ app = tagFilter, ai = aiFilter } = {}) => {
+  const docsHref = ({ app = tagFilter, doc } = {}) => {
     const params = new URLSearchParams();
-    if (ai === "howto" || ai === "technical") params.set("ai", ai);
     if (app && app !== "all") params.set("app", app);
+    if (doc && doc !== "all") params.set("doc", doc);
     const qs = params.toString();
-    return qs ? `/docs?${qs}` : "/docs";
+    return qs ? `/knowledge-base?${qs}` : "/knowledge-base";
   };
 
   const clearAppFilter = () => {
@@ -589,9 +487,37 @@ export default function BlogDocsPage({
     navigate(docsHref({ app: id }));
   };
 
-  const applyAiFilter = (id) => {
-    setAiFilter(id);
-    navigate(docsHref({ ai: id }));
+  const createRoom = async () => {
+    const title = roomTitle.trim();
+    if (!title) {
+      setError("Nama ruang wajib");
+      return;
+    }
+    setCreatingRoom(true);
+    setError("");
+    try {
+      const res = await hubApi.createApp({
+        title,
+        kind: "room",
+        description: "Ruang knowledge",
+      });
+      const room = res?.data;
+      if (!room?.id) throw new Error("Ruang tersimpan tanpa id");
+      setApps((prev) => [...prev.filter((item) => item.id !== room.id), room]);
+      setDraft((prev) => ({
+        ...prev,
+        tags: [room.id],
+        appId: room.id,
+        appTitle: room.title,
+        appUrl: room.url || null,
+      }));
+      setRoomTitle("");
+      setOkMsg(`Ruang “${room.title}” dibuat. Dipakai untuk knowledge ini.`);
+    } catch (err) {
+      setError(err.message || "Gagal membuat ruang");
+    } finally {
+      setCreatingRoom(false);
+    }
   };
 
   return (
@@ -603,7 +529,7 @@ export default function BlogDocsPage({
         </div>
         {mode !== "list" && (
           <button
-            className="hub-btn-ghost"
+            className="hub-btn-ghost lg:hidden"
             type="button"
             onClick={() => {
               setFromImport(false);
@@ -687,7 +613,7 @@ export default function BlogDocsPage({
         >
           <strong>Impor: CSV · TXT · PDF/DOC (narasi)</strong>
           <p>
-            Satu topik per berkas. Tabel → CSV. XLSX ditolak. Tandai aplikasi di editor sebelum
+            Satu topik per berkas. Tabel harus CSV. XLSX tidak support untuk spreadsheet knowledge. Pilih ruang sendiri di editor sebelum
             simpan.
           </p>
           <button
@@ -730,8 +656,12 @@ export default function BlogDocsPage({
         </div>
       )}
 
-      {mode === "list" && (
-        <>
+      <div className="grid items-start gap-4 lg:grid-cols-[minmax(16rem,22rem)_minmax(0,1fr)]">
+        <div
+          className={`min-w-0 lg:sticky lg:top-0 lg:max-h-[calc(100dvh-7rem)] lg:overflow-y-auto ${
+            mode === "list" ? "" : "hidden lg:block"
+          }`}
+        >
           <div className="blog-filters">
             <div className="field" style={{ marginBottom: 0, flex: 1 }}>
               <label>Cari</label>
@@ -743,44 +673,16 @@ export default function BlogDocsPage({
             </div>
           </div>
 
-          <div className="tag-row">
-            <button
-              type="button"
-              className={`chip-btn${aiFilter === "all" ? " active" : ""}`}
-              onClick={() => applyAiFilter("all")}
-            >
-              Semua untuk AI
-            </button>
-            <button
-              type="button"
-              className={`chip-btn${aiFilter === "howto" ? " active" : ""}`}
-              onClick={() => applyAiFilter("howto")}
-            >
-              How to use
-            </button>
-            <button
-              type="button"
-              className={`chip-btn${aiFilter === "technical" ? " active" : ""}`}
-              onClick={() => applyAiFilter("technical")}
-            >
-              Teknikal
-            </button>
-          </div>
-
+          <p className="blog-hint" style={{ margin: "0.65rem 0 0.3rem" }}>
+            Ruang
+          </p>
           <div className="tag-row">
             <button
               type="button"
               className={`chip-btn${tagFilter === "all" ? " active" : ""}`}
               onClick={clearAppFilter}
             >
-              Semua kategori
-            </button>
-            <button
-              type="button"
-              className={`chip-btn${tagFilter === TAG_OTHERS ? " active" : ""}`}
-              onClick={() => applyTagFilter(TAG_OTHERS)}
-            >
-              Others
+              Semua ruang
             </button>
             {apps.map((app) => (
               <button
@@ -790,16 +692,6 @@ export default function BlogDocsPage({
                 onClick={() => applyTagFilter(app.id)}
               >
                 {app.title}
-              </button>
-            ))}
-            {customCategories.map((tag) => (
-              <button
-                key={`custom-${tag}`}
-                type="button"
-                className={`chip-btn${tagFilter === tag ? " active" : ""}`}
-                onClick={() => applyTagFilter(tag)}
-              >
-                {tagLabel(tag)}
               </button>
             ))}
           </div>
@@ -818,7 +710,7 @@ export default function BlogDocsPage({
                 <button
                   key={doc._id}
                   type="button"
-                  className="blog-row"
+                  className={`blog-row${doc._id === activeId ? " ring-2 ring-inset ring-leaf/40" : ""}`}
                   onClick={() => openView(doc._id)}
                 >
                   <span className="blog-row-main">
@@ -826,22 +718,16 @@ export default function BlogDocsPage({
                     {doc.summary ? <span>{doc.summary}</span> : null}
                   </span>
                   <span className="blog-row-meta">
-                    <span className="chip">{aiRoleLabel(doc.docType)}</span>
-                    {(doc.tags || []).slice(0, 2).map((t) => (
-                      <span key={t} className="chip">
-                        {tagLabel(t)}
-                      </span>
-                    ))}
+                    <span className="chip">{doc.appTitle || tagLabel(doc.appId) || "Belum ada ruang"}</span>
                     <time>{formatDocDate(doc.updatedAt || doc.createdAt)}</time>
                   </span>
                 </button>
               ))}
             </div>
           )}
-        </>
-      )}
-
-      {mode === "view" && active && (
+        </div>
+        <div className={`min-w-0 ${mode === "list" ? "hidden lg:block" : ""}`}>
+          {mode === "edit" ? null : active ? (
         <article className="panel blog-article">
           {active.coverImage && (
             <img
@@ -851,12 +737,7 @@ export default function BlogDocsPage({
             />
           )}
           <div className="meta" style={{ marginBottom: "0.75rem" }}>
-            {(active.tags || []).map((t) => (
-              <span key={t} className="chip">
-                {tagLabel(t)}
-              </span>
-            ))}
-            <span className="chip">{aiRoleLabel(active.docType)}</span>
+            <span className="chip">{active.appTitle || tagLabel(active.appId) || "Belum ada ruang"}</span>
             <span className="chip">
               {active.visibility === "public" ? "Publik" : "Internal"}
             </span>
@@ -894,7 +775,9 @@ export default function BlogDocsPage({
             )}
           </div>
         </article>
-      )}
+          ) : (
+            <div className="panel text-sm text-ink-soft">Pilih knowledge di daftar untuk dibaca di sini.</div>
+          )}
 
       {mode === "edit" && canEdit && (
         <form className="panel blog-editor" onSubmit={save}>
@@ -921,15 +804,13 @@ export default function BlogDocsPage({
           </div>
 
           <div className="field">
-            <label>Aplikasi (pilih satu — atau Others)</label>
+            <label>Ruang (pilih satu)</label>
+            <div className="knowledge-room-warn" role="note">
+              <strong>Hati-hati, jangan salah pilih ruang.</strong>
+              Ruang adalah dinding pencarian. Dokumen di ruang yang salah tidak ketemu saat staf bertanya di ruang yang benar, dan bisa menjawab soal divisi lain.
+              {draft.appTitle ? ` Sekarang: ${draft.appTitle}.` : " Belum ada ruang terpilih."}
+            </div>
             <div className="tag-row">
-              <button
-                type="button"
-                className={`chip-btn${draft.tags.includes(TAG_OTHERS) ? " active" : ""}`}
-                onClick={() => setAppCategory(TAG_OTHERS)}
-              >
-                Others
-              </button>
               {apps.map((app) => (
                 <button
                   key={app.id}
@@ -941,80 +822,29 @@ export default function BlogDocsPage({
                 </button>
               ))}
             </div>
-          </div>
-
-          <div className="field">
-            <label>Kategori custom</label>
-            <p className="blog-hint">
-              Otomatis dari nama berkas/isi saat impor. Bisa tambah atau cabut sebelum simpan.
-            </p>
-            <div className="tag-row">
-              {draftCustomTags.map((tag) => (
-                <button
-                  key={`draft-${tag}`}
-                  type="button"
-                  className="chip-btn active"
-                  onClick={() => toggleCustomTag(tag)}
-                  title="Klik untuk cabut"
-                >
-                  {tagLabel(tag)} ×
-                </button>
-              ))}
-              {customCategories
-                .filter((tag) => !draftCustomTags.includes(tag))
-                .slice(0, 12)
-                .map((tag) => (
-                  <button
-                    key={`pick-${tag}`}
-                    type="button"
-                    className="chip-btn"
-                    onClick={() => toggleCustomTag(tag)}
-                  >
-                    + {tagLabel(tag)}
-                  </button>
-                ))}
-            </div>
-            <div className="knowledge-custom-tag">
+            <div className="knowledge-custom-tag" style={{ marginTop: "0.6rem" }}>
               <input
-                value={customTagInput}
-                onChange={(e) => setCustomTagInput(e.target.value)}
-                placeholder="Tambah kategori, mis. harga-distributor"
+                value={roomTitle}
+                onChange={(e) => setRoomTitle(e.target.value)}
+                placeholder="Nama ruang baru, mis. Gudang"
                 onKeyDown={(e) => {
                   if (e.key === "Enter") {
                     e.preventDefault();
-                    addCustomTagFromInput();
+                    createRoom();
                   }
                 }}
               />
               <button
                 type="button"
                 className="btn secondary"
-                onClick={addCustomTagFromInput}
-                disabled={!customTagInput.trim()}
+                onClick={createRoom}
+                disabled={creatingRoom || !roomTitle.trim()}
               >
-                Tambah
+                {creatingRoom ? "Membuat…" : "Buat ruang"}
               </button>
             </div>
-          </div>
-
-          <div className="field">
-            <label>Untuk AI</label>
-            <select
-              value={draft.docType === "technical" ? "technical" : "howto"}
-              onChange={(e) => {
-                const docType = e.target.value === "technical" ? "technical" : "howto";
-                setDraft((d) => ({
-                  ...d,
-                  docType,
-                  visibility: docType === "howto" ? "public" : "internal",
-                }));
-              }}
-            >
-              <option value="howto">How to use — prosedur singkat (1 cuplikan RAG)</option>
-              <option value="technical">Teknikal — catatan panjang (beberapa cuplikan RAG)</option>
-            </select>
             <p className="blog-hint">
-              Penyimpanan dan indeks sama. Pilihan ini hanya mengatur cara AI memotong dokumen.
+              Buat ruang baru hanya jika belum ada. AI tidak memilihkan ruang.
             </p>
           </div>
 
@@ -1031,7 +861,7 @@ export default function BlogDocsPage({
             </select>
             {fromImport && (
               <p className="blog-hint">
-                Draf impor. Periksa aplikasi + visibility, lalu simpan agar ter-embed.
+                Draf impor. Cek ruang sekali lagi, lalu simpan agar ter-embed.
               </p>
             )}
           </div>
@@ -1205,6 +1035,8 @@ export default function BlogDocsPage({
           </div>
         </form>
       )}
+        </div>
+      </div>
     </div>
   );
 }

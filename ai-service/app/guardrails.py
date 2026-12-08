@@ -168,6 +168,41 @@ KNOWLEDGE_FIELD_HINT = re.compile(
     re.I,
 )
 ASSET_CODE_RE = re.compile(r"\bE0\d{3,}\b", re.I)
+SELF_CAPABILITY_RE = re.compile(
+    r"fitur apa yang (kau|kamu|anda) punya|apa (saja )?fitur(mu| kamu)|"
+    r"kamu bisa apa|kau bisa apa|bisa apa kamu|"
+    r"apa yang (bisa )?(kau|kamu|anda) (punya|lakukan|bantu|kerjakan)|"
+    r"what can you (do|help)",
+    re.I,
+)
+
+
+def is_self_capability_question(text: str) -> bool:
+    source = re.sub(r"\s+", " ", str(text or "")).strip()
+    if not source or len(source) > 120:
+        return False
+    return bool(SELF_CAPABILITY_RE.search(source))
+
+
+def capability_reply(tools: list) -> str:
+    rows = []
+    for tool in tools or []:
+        name = str(getattr(tool, "name", None) or (tool.get("name") if isinstance(tool, dict) else tool) or "").strip()
+        if not name:
+            continue
+        raw = str(getattr(tool, "description", None) or (tool.get("description") if isinstance(tool, dict) else "") or "")
+        desc = re.sub(r"\s+", " ", raw).strip().split(".")[0]
+        rows.append(f"- **{name}** — {desc}" if desc else f"- **{name}**")
+    if not rows:
+        return (
+            "Saya copilot staf CSI Hub. Tool sedang tidak aktif. "
+            "Tanya stok, harga, piutang, status order, Knowledge, atau aplikasi di katalog."
+        )
+    return (
+        "Saya copilot staf CSI Hub. Yang bisa saya bantu dari tool yang aktif:\n"
+        + "\n".join(rows)
+        + "\n\nSOP/instruksi kerja dari Knowledge. Sales order baru hanya draf; staf yang menekan Kirim."
+    )
 
 
 def knowledge_prefetch(text: str) -> dict | None:
@@ -185,6 +220,12 @@ def knowledge_prefetch(text: str) -> dict | None:
         # Prefer the email token so hybrid retrieve hits the CSV row.
         return {"q": email.group(0)}
     if ASSET_CODE_RE.search(source) or KNOWLEDGE_FIELD_HINT.search(source):
+        return {"q": source[:240]}
+    if re.search(
+        r"\b(instruksi|intruksi|prosedur|\bsop\b|panduan|how\s*to|dokumentasi kerja)\b",
+        source,
+        re.I,
+    ):
         return {"q": source[:240]}
     return None
 

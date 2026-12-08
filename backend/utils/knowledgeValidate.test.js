@@ -6,16 +6,16 @@ import {
   KnowledgeValidateError,
 } from "./knowledgeValidate.js";
 
-test("assertKnowledgeDoc menolak tanpa tag aplikasi", () => {
+test("assertKnowledgeDoc menolak tanpa aplikasi", () => {
   assert.throws(
     () =>
       assertKnowledgeDoc({
         docType: "howto",
         title: "Cara retur",
         content: "Scan nota lalu simpan ke sistem gudang dengan teliti.",
-        tags: [],
+        tags: ["others"],
       }),
-    (err) => err instanceof KnowledgeValidateError && /tag/i.test(err.message),
+    (err) => err instanceof KnowledgeValidateError && /ruang/i.test(err.message),
   );
 });
 
@@ -26,7 +26,8 @@ test("assertKnowledgeDoc menolak konten oversized curated", () => {
         docType: "technical",
         title: "Dump",
         content: "x".repeat(MAX_KNOWLEDGE_CONTENT_CHARS + 1),
-        tags: ["others"],
+        appId: "catur-pos",
+        tags: ["catur-pos"],
       }),
     (err) => err instanceof KnowledgeValidateError && /80\.000|80000|terlalu besar/i.test(err.message),
   );
@@ -37,6 +38,7 @@ test("assertKnowledgeDoc menerima dokumen bertag", () => {
     docType: "howto",
     title: "Cara retur",
     content: "Scan nota lalu simpan. Pastikan lokasi benar sebelum submit.",
+    appId: "catur-pos",
     tags: ["catur-pos"],
     visibility: "internal",
   });

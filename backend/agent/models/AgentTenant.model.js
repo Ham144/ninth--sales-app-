@@ -61,7 +61,7 @@ const agentTenantSchema = new mongoose.Schema(
 );
 
 export const MIDCSI_TENANT_DEFAULT = {
-  slug: "csi-agent",
+  slug: "midcsi",
   name: "CSI Agent",
   status: "active",
   audience: "internal",

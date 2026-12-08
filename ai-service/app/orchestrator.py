@@ -10,7 +10,9 @@ from app.config import Settings
 from app.guardrails import (
     FINAL_ANSWER_NUDGE,
     action_from_messages,
+    capability_reply,
     expand_empty_tool_reply,
+    is_self_capability_question,
     knowledge_prefetch,
     looks_like_tool_markup,
     present_reply,
@@ -20,12 +22,55 @@ from app.guardrails import (
 )
 from app.llm import complete_chat, resolve_model, to_llm_messages, window_messages
 from app.http_tools import dispatch_tool
-from app.registry import get_tool, specs_for_turn
+from app.registry import specs_for_turn
+from app.retrieve import exact_needles
 from app.schemas import ChatMessage, ToolCallUsed, TurnRequest, TurnResult
 
 
 def _now() -> str:
     return datetime.now(timezone.utc).isoformat()
+
+
+def _knowledge_slugs(result: dict) -> list[str]:
+    payload = result.get("payload") if isinstance(result, dict) else None
+    rows = payload.get("data") if isinstance(payload, dict) else None
+    out = []
+    for row in rows or []:
+        slug = str((row or {}).get("slug") or "").strip()
+        if slug and slug not in out:
+            out.append(slug)
+    return out
+
+
+def source_events_from_tool(name: str, args: dict | None = None, payload: dict | None = None) -> list[dict]:
+    args = args or {}
+    payload = payload if isinstance(payload, dict) else {}
+    if name == "search_knowledge":
+        slugs = _knowledge_slugs({"payload": payload})
+        rooms = []
+        for value in [args.get("appId"), *[row.get("appId") for row in payload.get("data") or [] if isinstance(row, dict)]]:
+            room = str(value or "").strip()
+            if room and room not in rooms:
+                rooms.append(room)
+        if not rooms:
+            return [
+                {
+                    "name": name,
+                    "appId": "",
+                    "scope": "exact" if exact_needles(str(args.get("q") or "")) else "missing",
+                    "slugs": slugs,
+                }
+            ]
+        return [{"name": name, "appId": room, "scope": "room", "slugs": slugs} for room in rooms]
+    if name == "hub_apps":
+        data = payload.get("data") if isinstance(payload.get("data"), dict) else payload
+        apps = (data or {}).get("apps") or []
+        return [
+            {"name": "hub_apps", "appId": str(app.get("id") or "").strip(), "scope": "catalog"}
+            for app in apps
+            if isinstance(app, dict) and str(app.get("id") or "").strip()
+        ]
+    return [{"name": name, "appId": "", "scope": ""}]
 
 
 def _stated_quantities(text: str) -> list[int]:
@@ -131,6 +176,22 @@ async def run_turn(
             if hasattr(maybe, "__await__"):
                 await maybe
 
+    if is_self_capability_question(request.message):
+        reply = capability_reply(request.tools)
+        history.append({"role": "assistant", "content": reply})
+        for i in range(0, len(reply), 48):
+            await emit("token", {"text": reply[i : i + 48]})
+        user_indexes = [i for i, msg in enumerate(history) if msg.get("role") == "user"]
+        cut = user_indexes[-1] + 1 if user_indexes else 0
+        return TurnResult(
+            reply=reply,
+            appended=[_dump_message(msg) for msg in history[cut:]],
+            tool_calls_used=[],
+            tokens_used=0,
+            model=used_model,
+            handoff_requested=False,
+        )
+
     lookup = sales_order_lookup(request.message)
     if lookup and "sales_orders" in tools_by_name:
         await emit("tool", {"name": "sales_orders"})
@@ -170,8 +231,9 @@ async def run_turn(
 
     # Email / sheet fields / asset codes: Knowledge first (avoid customer_lookup hijack).
     pref = knowledge_prefetch(request.message)
+    if request.knowledge_app_id and pref:
+        pref = {**pref, "appId": request.knowledge_app_id}
     if pref and "search_knowledge" in tools_by_name and not lookup:
-        await emit("tool", {"name": "search_knowledge", "appId": "csi-hub"})
         t0 = time.perf_counter()
         result = await dispatch_tool(
             "search_knowledge",
@@ -180,6 +242,8 @@ async def run_turn(
             visibility=request.visibility,
             allowed_tools=list(tools_by_name),
         )
+        for event in source_events_from_tool("search_knowledge", pref, result.get("payload")):
+            await emit("tool", event)
         tool_calls_used.append(
             ToolCallUsed(
                 name="search_knowledge",
@@ -289,11 +353,8 @@ async def run_turn(
             args.pop("customerId", None)
             if name == "propose_sales_order":
                 args = _apply_stated_qty(args, request.message)
-            pair = get_tool(name or "")
-            app_id = pair[0].id if pair else ""
-            if name == "search_knowledge":
-                app_id = "csi-hub"
-            await emit("tool", {"name": name, "appId": app_id})
+            if name == "search_knowledge" and request.knowledge_app_id:
+                args["appId"] = request.knowledge_app_id
             t0 = time.perf_counter()
             vis = "public" if name == "search_public_knowledge" else request.visibility
             if name and name not in tools_by_name:
@@ -306,6 +367,8 @@ async def run_turn(
                     visibility=vis,
                     allowed_tools=list(tools_by_name),
                 )
+            for event in source_events_from_tool(name or "", args, result.get("payload")):
+                await emit("tool", event)
             if result.get("handoff"):
                 handoff = True
             tool_calls_used.append(

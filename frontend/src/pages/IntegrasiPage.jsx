@@ -1,42 +1,34 @@
 import { useEffect, useMemo, useState } from "react";
-import { API_BASE } from "../api/http";
+import { PUBLIC_API_BASE } from "../lib/publicApi.js";
 import { IntegrationAPI } from "../api/integrationApi";
 import { isIT } from "../lib/isIT";
-import { navigate } from "../lib/router.jsx";
+import { Link, navigate, useRoute } from "../lib/router.jsx";
 import { useAuthStore } from "../store/authStore";
+import IntegrasiApiDocs from "./IntegrasiApiDocs.jsx";
 
 const emptyForm = {
-  projectName: "",
-  appSource: "",
+  name: "",
   scope: "public-catalog",
   enabledTools: [],
   allowedOrigins: "",
 };
 
-function hubOrigin() {
-  return (API_BASE || (typeof window !== "undefined" ? window.location.origin : "")).replace(/\/$/, "");
-}
-
 function snippetFor(key) {
-  const base = hubOrigin();
+  const base = PUBLIC_API_BASE;
   const tools = (key.enabledTools || []).join(", ") || "(default katalog publik)";
-  return `# Mint token di backend kamu — jangan taruh x-api-key di browser / WordPress frontend.
-curl -s ${base}/api/v1/agent/token \\
-  -H "content-type: application/json" \\
-  -H "x-api-key: ${key.apiKey || "CSIOPEN_…"}" \\
-  -d '{"visitorId":"anon-or-user-id"}'
-
-# Lalu chat (browser atau server) memakai chatToken:
+  return `# WordPress / app lain: satu header, sama seperti REST. Jangan taruh key di JS browser.
 curl -s ${base}/api/v1/agent/chat \\
   -H "content-type: application/json" \\
-  -H "authorization: Bearer CHAT_TOKEN" \\
-  -d '{"message":"halo","stream":false}'
+  -H "x-api-key: ${key.apiKey || "CSIOPEN_…"}" \\
+  -d '{"visitorId":"anon-or-user-id","message":"halo","stream":false}'
 
 # Tools koneksi ini: ${tools}
-# Origin widget: daftarkan domain (https://toko.example) di field Origin.`;
+# Origin widget: daftarkan domain di field Origin.`;
 }
 
-export default function ApiKeysPage() {
+export default function IntegrasiPage() {
+  const { path } = useRoute();
+  const docs = path.startsWith("/integrasi/api") || path.startsWith("/keys/api");
   const user = useAuthStore((s) => s.user);
   const canManage = isIT(user);
   const [form, setForm] = useState(emptyForm);
@@ -99,15 +91,14 @@ export default function ApiKeysPage() {
     setCopied("");
     try {
       const res = await IntegrationAPI.generate({
-        ...form,
+        projectName: form.name.trim(),
+        appSource: form.name.trim(),
+        scope: form.scope,
         allowedOrigins: form.allowedOrigins,
-        enabledTools: form.enabledTools,
+        enabledTools: form.scope === "public-catalog" ? [] : form.enabledTools,
       });
       setGenerated(res?.data || null);
-      setForm({
-        ...emptyForm,
-        enabledTools: catalog.public.map((tool) => tool.name),
-      });
+      setForm(emptyForm);
       await load();
     } catch (err) {
       setError(err.message || "Gagal generate key");
@@ -126,10 +117,9 @@ export default function ApiKeysPage() {
 
   const saveEdit = async (item) => {
     try {
-      await IntegrationAPI.update(item._id, {
-        enabledTools: editing.tools,
-        allowedOrigins: editing.origins,
-      });
+      const patch = { allowedOrigins: editing.origins };
+      if (item.scope !== "public-catalog") patch.enabledTools = editing.tools;
+      await IntegrationAPI.update(item._id, patch);
       setEditing(null);
       await load();
     } catch (err) {
@@ -149,14 +139,31 @@ export default function ApiKeysPage() {
   return (
     <div className="mx-auto max-w-4xl px-1 pb-16">
       <header className="mb-6">
-        <h1 className="text-xl font-semibold tracking-tight">Integration</h1>
+        <h1 className="text-xl font-semibold tracking-tight">Integrasi</h1>
         <p className="mt-1 max-w-2xl text-sm text-ink-soft">
-          Satu key per situs atau layanan. WordPress, React, PHP, atau backend lain memakai HTTP yang sama: mint
-          token di <strong>server</strong> dengan <code className="text-ink">x-api-key</code>, lalu chat dengan bearer.
-          Tool dipilih di sini, ditegakkan di Hub — bukan di plugin.
+          Key untuk situs lain. Dokumentasi API untuk Express tidak otomatis seperti FastAPI — spec OpenAPI di Hub.
         </p>
+        <nav className="mt-3 flex gap-2 text-sm">
+          <Link
+            to="/integrasi"
+            exact
+            className={`rounded-lg px-3 py-1.5 ${docs ? "text-ink-soft" : "bg-leaf/10 font-medium text-leaf-deep"}`}
+          >
+            Kunci
+          </Link>
+          <Link
+            to="/integrasi/api"
+            className={`rounded-lg px-3 py-1.5 ${docs ? "bg-leaf/10 font-medium text-leaf-deep" : "text-ink-soft"}`}
+          >
+            API
+          </Link>
+        </nav>
       </header>
 
+      {docs ? (
+        <IntegrasiApiDocs />
+      ) : (
+        <>
       {error && <p className="mb-3 text-sm text-accent">{error}</p>}
 
       {generated?.apiKey && (
@@ -171,35 +178,22 @@ export default function ApiKeysPage() {
               {copied === "snippet" ? "Tersalin" : "Copy contoh HTTP"}
             </button>
           </div>
-          <pre className="mt-3 overflow-x-auto whitespace-pre-wrap rounded-lg bg-paper p-3 text-xs text-ink-soft">
-            {snippetFor(generated)}
-          </pre>
         </section>
       )}
 
       {canManage ? (
         <form onSubmit={onGenerate} className="mb-8 grid gap-4">
           <h2 className="text-sm font-semibold">Generate koneksi</h2>
-          <div className="grid gap-4 sm:grid-cols-2">
-            <label className="grid gap-1 text-sm">
-              Project name
-              <input
-                className="hub-input"
-                value={form.projectName}
-                onChange={(e) => setForm((s) => ({ ...s, projectName: e.target.value }))}
-                required
-              />
-            </label>
-            <label className="grid gap-1 text-sm">
-              App source
-              <input
-                className="hub-input"
-                value={form.appSource}
-                onChange={(e) => setForm((s) => ({ ...s, appSource: e.target.value }))}
-                required
-              />
-            </label>
-          </div>
+          <label className="grid gap-1 text-sm">
+            Nama
+            <input
+              className="hub-input"
+              value={form.name}
+              onChange={(e) => setForm((s) => ({ ...s, name: e.target.value }))}
+              placeholder="Toko web, WordPress, aplikasi internal"
+              required
+            />
+          </label>
           <label className="grid gap-1 text-sm">
             Scope
             <select className="hub-input" value={form.scope} onChange={(e) => onScope(e.target.value)}>
@@ -222,35 +216,34 @@ export default function ApiKeysPage() {
               onChange={(e) => setForm((s) => ({ ...s, allowedOrigins: e.target.value }))}
             />
           </label>
-          <div>
-            <div className="mb-2 flex items-baseline justify-between">
-              <h3 className="text-sm font-semibold">Tool chat</h3>
-              <span className="text-xs text-ink-soft">
-                {form.enabledTools.length}/{toolOptions.length}
-              </span>
+          {form.scope === "full" && (
+            <div>
+              <div className="mb-2 flex items-baseline justify-between">
+                <h3 className="text-sm font-semibold">Tool chat</h3>
+                <span className="text-xs text-ink-soft">
+                  {form.enabledTools.length}/{toolOptions.length}
+                </span>
+              </div>
+              <ul className="overflow-hidden rounded-xl border border-leaf/15 bg-white">
+                {toolOptions.map((tool) => (
+                  <li key={tool.name} className="flex items-center gap-3 border-b border-leaf/10 px-3 py-2 last:border-0">
+                    <input
+                      id={`new-${tool.name}`}
+                      type="checkbox"
+                      className="h-4 w-4"
+                      checked={form.enabledTools.includes(tool.name)}
+                      onChange={() =>
+                        toggleTool(tool.name, form.enabledTools, (next) => setForm((s) => ({ ...s, enabledTools: next })))
+                      }
+                    />
+                    <label htmlFor={`new-${tool.name}`} className="cursor-pointer font-mono text-xs">
+                      {tool.name}
+                    </label>
+                  </li>
+                ))}
+              </ul>
             </div>
-            <ul className="overflow-hidden rounded-xl border border-leaf/15 bg-white">
-              {toolOptions.map((tool) => (
-                <li key={tool.name} className="flex items-center gap-3 border-b border-leaf/10 px-3 py-2 last:border-0">
-                  <input
-                    id={`new-${tool.name}`}
-                    type="checkbox"
-                    className="h-4 w-4"
-                    checked={form.enabledTools.includes(tool.name)}
-                    onChange={() =>
-                      toggleTool(tool.name, form.enabledTools, (next) => setForm((s) => ({ ...s, enabledTools: next })))
-                    }
-                  />
-                  <label htmlFor={`new-${tool.name}`} className="min-w-0 flex-1 cursor-pointer">
-                    <span className="font-mono text-xs">{tool.name}</span>
-                    {tool.description ? (
-                      <span className="mt-0.5 block truncate text-xs text-ink-soft">{tool.description}</span>
-                    ) : null}
-                  </label>
-                </li>
-              ))}
-            </ul>
-          </div>
+          )}
           <div>
             <button className="hub-btn" type="submit">
               Generate
@@ -285,8 +278,8 @@ export default function ApiKeysPage() {
                   <div>
                     <p className="font-medium">{item.projectName}</p>
                     <p className="text-xs text-ink-soft">
-                      {item.appSource} · {item.scope || "full"} · {item.status} · tools{" "}
-                      {(item.enabledTools || []).length || (item.scope === "public-catalog" ? "default publik" : "0")}
+                      {item.scope === "public-catalog" ? "katalog publik" : "staf"} · {item.status} · tools{" "}
+                      {(item.enabledTools || []).length || (item.scope === "public-catalog" ? "bawaan" : "0")}
                     </p>
                   </div>
                   {canManage && (
@@ -323,24 +316,26 @@ export default function ApiKeysPage() {
                       onChange={(e) => setEditing((s) => ({ ...s, origins: e.target.value }))}
                       placeholder="https://app.example"
                     />
-                    <ul className="rounded-lg border border-leaf/10">
-                      {options.map((tool) => (
-                        <li key={tool.name} className="flex items-center gap-2 border-b border-leaf/10 px-2 py-1.5 last:border-0">
-                          <input
-                            id={`${item._id}-${tool.name}`}
-                            type="checkbox"
-                            className="h-4 w-4"
-                            checked={editing.tools.includes(tool.name)}
-                            onChange={() =>
-                              toggleTool(tool.name, editing.tools, (next) => setEditing((s) => ({ ...s, tools: next })))
-                            }
-                          />
-                          <label htmlFor={`${item._id}-${tool.name}`} className="cursor-pointer font-mono text-xs">
-                            {tool.name}
-                          </label>
-                        </li>
-                      ))}
-                    </ul>
+                    {item.scope !== "public-catalog" && (
+                      <ul className="rounded-lg border border-leaf/10">
+                        {options.map((tool) => (
+                          <li key={tool.name} className="flex items-center gap-2 border-b border-leaf/10 px-2 py-1.5 last:border-0">
+                            <input
+                              id={`${item._id}-${tool.name}`}
+                              type="checkbox"
+                              className="h-4 w-4"
+                              checked={editing.tools.includes(tool.name)}
+                              onChange={() =>
+                                toggleTool(tool.name, editing.tools, (next) => setEditing((s) => ({ ...s, tools: next })))
+                              }
+                            />
+                            <label htmlFor={`${item._id}-${tool.name}`} className="cursor-pointer font-mono text-xs">
+                              {tool.name}
+                            </label>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
                     <button type="button" className="hub-btn w-fit" onClick={() => saveEdit(item)}>
                       Simpan koneksi
                     </button>
@@ -354,6 +349,8 @@ export default function ApiKeysPage() {
           )}
         </ul>
       </section>
+        </>
+      )}
     </div>
   );
 }

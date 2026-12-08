@@ -138,6 +138,36 @@ function collapsedTable(text, key) {
   return { intro, table };
 }
 
+function renderWithImages(text, keyBase) {
+  const source = String(text || "");
+  const re = /!\[([^\]]*)\]\(([^)\s]+)(?:\s+"([^"]*)")?\)/g;
+  const parts = [];
+  let last = 0;
+  let match;
+  let index = 0;
+  while ((match = re.exec(source))) {
+    const before = source.slice(last, match.index).trim();
+    if (before) {
+      parts.push(<p key={`${keyBase}-t${index}`}>{inlineFormat(before, `${keyBase}-t${index}`)}</p>);
+      index += 1;
+    }
+    const href = safeHref(match[2]);
+    if (href) {
+      parts.push(
+        <figure key={`${keyBase}-i${index}`} className="reply-figure">
+          <img src={href} alt={match[1] || ""} />
+          {(match[3] || match[1]) && <figcaption>{match[3] || match[1]}</figcaption>}
+        </figure>,
+      );
+      index += 1;
+    }
+    last = match.index + match[0].length;
+  }
+  const rest = source.slice(last).trim();
+  if (rest) parts.push(<p key={`${keyBase}-t${index}`}>{inlineFormat(rest, `${keyBase}-t${index}`)}</p>);
+  return parts;
+}
+
 export function renderReply(raw) {
   const lines = String(raw || "").replace(/\r\n/g, "\n").split("\n");
   const blocks = [];
@@ -250,7 +280,9 @@ export function renderReply(raw) {
       }
       blocks.push(collapsed.table);
     } else {
-      blocks.push(<p key={key}>{inlineFormat(joined, key)}</p>);
+      const pieces = renderWithImages(joined, key);
+      if (pieces.length) blocks.push(...pieces);
+      else blocks.push(<p key={key}>{inlineFormat(joined, key)}</p>);
     }
     key += 1;
   }

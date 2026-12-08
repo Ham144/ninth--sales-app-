@@ -20,12 +20,14 @@ export const resolveOrgId = (orgRef) => {
   return null;
 };
 
-export const loadRequestOrganization = async (req) => {
+export const loadRequestOrganization = async (req, { OrgModel = Org, UserModel = UserRefrensi } = {}) => {
   if (req.user?._id) {
-    const requestor = await UserRefrensi.findById(req.user._id).populate("org");
+    const found = UserModel.findById(req.user._id);
+    const requestor =
+      found && typeof found.populate === "function" ? await found.populate("org") : await found;
     if (requestor?.org) {
       return {
-        orgId: String(requestor.org._id),
+        orgId: String(requestor.org._id || requestor.org),
         org: requestor.org,
         source: "user.populate",
       };
@@ -34,7 +36,7 @@ export const loadRequestOrganization = async (req) => {
 
   const orgId = resolveOrgId(req.user?.org);
   if (orgId) {
-    const org = await Org.findById(orgId);
+    const org = await OrgModel.findById(orgId);
     if (org) {
       return {
         orgId,
@@ -44,9 +46,25 @@ export const loadRequestOrganization = async (req) => {
     }
   }
 
+  const sole = await loadSoleOrganization(OrgModel);
+  if (sole) {
+    return {
+      orgId: String(sole._id),
+      org: sole,
+      source: "single-org",
+    };
+  }
+
   return {
     orgId: null,
     org: null,
     source: null,
   };
 };
+
+/** Multi-tenant sudah dibatalkan. Kalau DB cuma satu org, integrasi x-api-key tidak wajib kirim org. */
+export async function loadSoleOrganization(OrgModel = Org) {
+  const count = await OrgModel.countDocuments();
+  if (count !== 1) return null;
+  return OrgModel.findOne();
+}

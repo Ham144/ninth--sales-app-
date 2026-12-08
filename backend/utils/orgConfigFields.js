@@ -101,6 +101,14 @@ export const SOAP_CHECKSTATUSNAV_CONFIG_FIELDS = [
   "SOAP_CHECKSTATUSNAV_XMLNS",
 ];
 
+export const SOAP_ITEM_DIMENSION_CONFIG_FIELDS = [
+  "SOAP_ITEM_DIMENSION_URL",
+  "SOAP_ITEM_DIMENSION_USERNAME",
+  "SOAP_ITEM_DIMENSION_PASSWORD",
+  "SOAP_ITEM_DIMENSION_SOAPACTION",
+  "SOAP_ITEM_DIMENSION_XMLNS",
+];
+
 export const getMissingConfigFields = (org, fields) =>
   fields.filter((field) => {
     const value = org?.[field];

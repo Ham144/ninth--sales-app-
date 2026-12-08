@@ -14,23 +14,24 @@ test("validateImportFile menolak xlsx", () => {
   assert.equal(isBlockedSpreadsheet({ name: "a.xls" }), true);
 });
 
-test("validateKnowledgeDraft wajib tag", () => {
+test("validateKnowledgeDraft wajib aplikasi", () => {
   const err = validateKnowledgeDraft({
     title: "SOP",
     content: "Langkah pertama sampai selesai dengan jelas untuk staf gudang.",
     tags: [],
   });
-  assert.match(err, /aplikasi|Others|kategori/i);
+  assert.match(err, /ruang/i);
 });
 
-test("suggestKnowledgeTags mengisi others + topik dari nama berkas", () => {
+test("suggestKnowledgeTags tidak memakai others bila aplikasi tidak ketemu", () => {
   const out = suggestKnowledgeTags({
     apps: [{ id: "catur-pos", title: "catur pos", url: "/pos" }],
     fileName: "daftar-harga-kipas.csv",
     title: "daftar harga kipas",
     content: "sku,harga\nA1,1000\n",
   });
-  assert.ok(out.tags.includes("others") || out.appId);
+  assert.equal(out.appId, null);
+  assert.equal(out.tags.includes("others"), false);
   assert.ok(out.tags.includes("harga") || out.tags.includes("katalog"));
 });
 

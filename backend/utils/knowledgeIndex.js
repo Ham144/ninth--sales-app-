@@ -17,7 +17,7 @@ export const CHUNK_VERSION = 2;
 const RRF_K = 60;
 export const TOP_K = 8;
 export const CHUNKS_PER_DOC = {
-  howto: 6,
+  howto: 8,
   technical: 8,
 };
 
@@ -239,14 +239,18 @@ async function syncVectorStore(doc, indexed, deps = {}) {
   }
 }
 
-export async function indexFields(doc, deps = {}) {
+function chunkFields(doc) {
   const chunks = splitChunks(sourceText(doc), CHUNK_SIZE, CHUNK_OVERLAP, {
     title: doc.title,
     appId: doc.appId,
     appTitle: doc.appTitle,
     docType: doc.docType,
   });
-  const hash = docHash(doc);
+  return { chunks, contentHash: docHash(doc) };
+}
+
+export async function indexFields(doc, deps = {}) {
+  const { chunks, contentHash: hash } = chunkFields(doc);
   if (!chunks.length) {
     return { chunks: [], hasEmbeddings: false, embeddingModel: null, contentHash: hash };
   }
@@ -269,6 +273,23 @@ export async function indexFields(doc, deps = {}) {
   return indexed;
 }
 
+/** Persist the article even if Qdrant/embedding is down. Reindex retries later. */
+export async function indexFieldsBestEffort(doc, deps = {}) {
+  try {
+    return { ...(await indexFields(doc, deps)), indexError: null };
+  } catch (error) {
+    const { chunks, contentHash } = chunkFields(doc);
+    console.warn("[rag] embed ditunda:", error.message);
+    return {
+      chunks,
+      hasEmbeddings: false,
+      embeddingModel: null,
+      contentHash,
+      indexError: error.message || "embedding gagal",
+    };
+  }
+}
+
 export function withoutEmbeddings(doc) {
   const plain = doc?.toObject ? doc.toObject() : { ...doc };
   if (Array.isArray(plain.chunks)) {
@@ -283,6 +304,7 @@ function passageFromDoc(doc, text, score) {
     slug: doc.slug,
     title: doc.title,
     docType: doc.docType,
+    appId: doc.appId || "",
     appTitle: doc.appTitle || null,
     tags: doc.tags || [],
     visibility: doc.visibility,
@@ -344,9 +366,12 @@ export function collapseByDoc(hits, topK) {
   return docs.slice(0, topK).flatMap((doc) => doc.chunks);
 }
 
-async function textPassages(Model, query, visibility, top_k) {
+async function textPassages(Model, query, visibility, appId, top_k) {
   const cap = Math.min(Math.max(Number(top_k) || TOP_K, 1), 30);
-  const visibilityFilter = visibility ? { visibility } : {};
+  const visibilityFilter = {
+    ...(visibility ? { visibility } : {}),
+    ...(appId ? { appId } : {}),
+  };
   try {
     const docs = await Model.find(
       { $text: { $search: query }, ...visibilityFilter },
@@ -376,9 +401,10 @@ async function textPassages(Model, query, visibility, top_k) {
   }
 }
 
-async function mongoVectorHits(Model, vector, visibility, pool) {
+async function mongoVectorHits(Model, vector, visibility, appId, pool) {
   const filter = { hasEmbeddings: true };
   if (visibility) filter.visibility = visibility;
+  if (appId) filter.appId = appId;
   const docs = await Model.find(filter).select("+chunks.embedding").lean();
   const hits = [];
   for (const doc of docs) {
@@ -401,11 +427,12 @@ export function exactNeedles(q) {
   return [...new Set(out.map((item) => String(item)))];
 }
 
-async function exactChunkHits(Model, query, visibility, cap) {
+async function exactChunkHits(Model, query, visibility, appId, cap) {
   const needles = exactNeedles(query);
   if (!needles.length) return [];
   const filter = { hasEmbeddings: true };
   if (visibility) filter.visibility = visibility;
+  if (appId) filter.appId = appId;
   const docs = await Model.find(filter)
     .select("slug title docType summary appTitle tags visibility chunks.text")
     .lean();
@@ -425,6 +452,7 @@ async function exactChunkHits(Model, query, visibility, cap) {
 export async function retrieveKnowledge({
   q,
   visibility,
+  appId,
   top_k = TOP_K,
   Model = HubKnowledgeDoc,
   fetchImpl,
@@ -452,7 +480,7 @@ export async function retrieveKnowledge({
   const pool = cap * Math.max(...Object.values(CHUNKS_PER_DOC)) * 2;
   let exactHits = [];
   try {
-    exactHits = await exactChunkHits(Model, query, visibility, cap);
+    exactHits = await exactChunkHits(Model, query, visibility, appId, cap);
   } catch {
     exactHits = [];
   }
@@ -461,19 +489,19 @@ export async function retrieveKnowledge({
   const store = resolveVectorStore({ fetchImpl, env, vectorStore, ...deps });
   if (store) {
     try {
-      vectorHits = await store.search({ vector, visibility, limit: pool });
+      vectorHits = await store.search({ vector, visibility, appId, limit: pool });
     } catch (error) {
       console.warn("[rag] qdrant search gagal, fallback Mongo:", error.message);
     }
   }
   if (!vectorHits.length) {
-    vectorHits = await mongoVectorHits(Model, vector, visibility, pool);
+    vectorHits = await mongoVectorHits(Model, vector, visibility, appId, pool);
   }
 
   // Text hanya pelengkap hybrid setelah embedding sukses — bukan pengganti vector.
   let textHits = [];
   try {
-    textHits = await textPassages(Model, query, visibility, cap);
+    textHits = await textPassages(Model, query, visibility, appId, cap);
   } catch {
     textHits = [];
   }

@@ -7,6 +7,7 @@ import {
   docHash,
   expandMarkdownTables,
   indexFields,
+  indexFieldsBestEffort,
   needsReindex,
   reciprocalRankMerge,
   retrieveKnowledge,
@@ -90,6 +91,19 @@ test("indexFields menyimpan vektor dan contentHash bila endpoint embedding menja
   assert.equal(indexed.embeddingModel, "m");
   assert.equal(indexed.contentHash, docHash(doc));
   assert.equal(needsReindex({ ...doc, ...indexed }, env), false);
+});
+
+test("indexFieldsBestEffort tetap menyimpan cuplikan bila embedding gagal", async () => {
+  const doc = { title: "Cek stok", content: "Buka lokasi lalu baca angka stok per gudang." };
+  const indexed = await indexFieldsBestEffort(doc, {
+    env: {},
+    fetchImpl: async () => {
+      throw new Error("should not fetch");
+    },
+  });
+  assert.equal(indexed.hasEmbeddings, false);
+  assert.equal(indexed.chunks.length > 0, true);
+  assert.match(indexed.indexError, /embedding belum dikonfigurasi/);
 });
 
 test("indexFields dan retrieve memakai vectorStore bila di-inject", async () => {

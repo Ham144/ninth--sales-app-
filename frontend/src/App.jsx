@@ -1,20 +1,20 @@
 import { useEffect } from "react";
 import Shell from "./components/Shell";
 import { navigate, useRoute } from "./lib/router.jsx";
-import AppsPage from "./pages/AppsPage";
-import DocsPage from "./pages/DocsPage";
-import TechnicalPage from "./pages/TechnicalPage";
-import ApiKeysPage from "./pages/ApiKeysPage";
-import ConfigPage from "./pages/ConfigPage";
+import DaftarRuangPage from "./pages/DaftarRuangPage";
+import KnowledgeBasePage from "./pages/KnowledgeBasePage";
+import IntegrasiPage from "./pages/IntegrasiPage";
+import KonfigurasiSoapPage from "./pages/KonfigurasiSoapPage";
 import LoginPage from "./pages/LoginPage";
 import PlaygroundPage from "./pages/PlaygroundPage";
-import AgentConfigPage from "./pages/AgentConfigPage";
+import PengaturanAgentPage from "./pages/PengaturanAgentPage";
+import MasukanChatPage from "./pages/MasukanChatPage";
 import { authApi } from "./api/authApi";
 import { useAuthStore } from "./store/authStore";
 
 function RequireAuth({ user, children }) {
   if (user) return children;
-  
+
   return (
     <div className="panel">
       <h2>Perlu masuk hub</h2>
@@ -29,28 +29,36 @@ function RequireAuth({ user, children }) {
 }
 
 function RouteView({ path, user }) {
-  if (path.startsWith("/docs")) return <DocsPage />;
-  if (path.startsWith("/technical")) return <TechnicalPage />;
-  if (path.startsWith("/keys")) {
+  if (path.startsWith("/knowledge-base") || path.startsWith("/docs") || path.startsWith("/technical")) {
+    return <KnowledgeBasePage />;
+  }
+  if (path.startsWith("/integrasi") || path.startsWith("/keys")) {
     return (
       <RequireAuth user={user}>
-        <ApiKeysPage />
+        <IntegrasiPage />
       </RequireAuth>
     );
   }
-  if (path.startsWith("/config")) {
+  if (path.startsWith("/konfigurasi-soap") || path.startsWith("/config")) {
     return (
       <RequireAuth user={user}>
-        <ConfigPage />
+        <KonfigurasiSoapPage />
       </RequireAuth>
     );
   }
   if (path.startsWith("/login")) return <LoginPage />;
-  if (path.startsWith("/apps")) return <AppsPage />;
-  if (path.startsWith("/agent/config")) {
+  if (path.startsWith("/daftar-ruang") || path.startsWith("/apps")) return <DaftarRuangPage />;
+  if (path.startsWith("/pengaturan-agent") || path.startsWith("/agent/config")) {
     return (
       <RequireAuth user={user}>
-        <AgentConfigPage />
+        <PengaturanAgentPage />
+      </RequireAuth>
+    );
+  }
+  if (path.startsWith("/masukan-chat")) {
+    return (
+      <RequireAuth user={user}>
+        <MasukanChatPage />
       </RequireAuth>
     );
   }

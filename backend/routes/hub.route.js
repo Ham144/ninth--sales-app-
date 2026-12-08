@@ -4,7 +4,7 @@ import HubApp from "../models/HubApp.model.js";
 import { seedHubKnowledgeIfEmpty } from "../utils/seedHubKnowledge.js";
 import { seedHubAppsIfEmpty } from "../utils/seedHubApps.js";
 import {
-  indexFields,
+  indexFieldsBestEffort,
   removeKnowledgeVectors,
   retrieveKnowledge,
   scheduleKnowledgeReindex,
@@ -69,6 +69,9 @@ const slugify = (value) =>
     .replace(/^-|-$/g, "")
     .slice(0, 80) || `doc-${Date.now()}`;
 
+const escapeRegex = (value) =>
+  String(value || "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
 // -------- Apps --------
 router.get("/apps", async (req, res) => {
   try {
@@ -88,14 +91,16 @@ router.post("/apps", ...writeGate, async (req, res) => {
   try {
     const body = req.body || {};
     const id = slugify(body.id || body.title);
-    if (!body.title || !body.url) {
+    const kind = body.kind === "room" ? "room" : "app";
+    if (!body.title || (kind === "app" && !body.url)) {
       return res.status(400).json({ message: "title dan url wajib" });
     }
     const created = await HubApp.create({
       id,
       title: body.title,
       description: body.description || "",
-      url: body.url,
+      kind,
+      url: kind === "room" ? "" : body.url,
       iconUrl: body.iconUrl || null,
       capabilities: body.capabilities || [],
       useCases: body.useCases || [],
@@ -105,7 +110,7 @@ router.post("/apps", ...writeGate, async (req, res) => {
       prerequisites: body.prerequisites || [],
       deepLinks: body.deepLinks || [],
       support: body.support || "",
-      authRequired: body.authRequired !== false,
+      authRequired: kind === "room" ? false : body.authRequired !== false,
       sortOrder: Number.isFinite(body.sortOrder) ? body.sortOrder : 0,
       active: body.active !== false,
     });
@@ -203,15 +208,63 @@ router.post("/docs/import-pdf", ...writeGate, importDocument);
 router.post("/docs", ...writeGate, async (req, res) => {
   try {
     const body = { ...(req.body || {}) };
-    body.tags = Array.isArray(body.tags) ? body.tags : [];
+    if (body.appId) body.tags = [String(body.appId).trim()];
+    else body.tags = Array.isArray(body.tags) ? body.tags : [];
     if (body.visibility !== "public" && body.visibility !== "internal") {
       body.visibility = body.docType === "howto" ? "public" : "internal";
     }
     const { warnings } = assertKnowledgeDoc(body);
+    const titleKey = String(body.title || "").trim();
+    const sameTitle = titleKey
+      ? await HubKnowledgeDoc.find({
+          title: { $regex: `^${escapeRegex(titleKey)}$`, $options: "i" },
+        })
+          .select("_id slug title")
+          .lean()
+      : [];
+    if (sameTitle.length > 1) {
+      return res.status(409).json({
+        message:
+          "Beberapa knowledge memakai judul ini. Buka yang lama lalu Simpan, atau ganti judul. Jangan dobel — AI bisa baca dua fakta berlawanan.",
+      });
+    }
+    if (sameTitle.length === 1) {
+      const current = await HubKnowledgeDoc.findById(sameTitle[0]._id).lean();
+      const merged = { ...current, ...body, slug: current.slug };
+      const indexed = await indexFieldsBestEffort(merged);
+      if (indexed.indexError) {
+        warnings.push(
+          `Knowledge tersimpan. Indeks AI belum siap (${indexed.indexError}). Akan dicoba ulang.`,
+        );
+        scheduleKnowledgeReindex();
+      }
+      delete indexed.indexError;
+      Object.assign(body, indexed);
+      delete body._id;
+      delete body.__v;
+      const updated = await HubKnowledgeDoc.findByIdAndUpdate(current._id, body, {
+        new: true,
+        runValidators: true,
+      });
+      return res.json({
+        message: "updated",
+        replaced: true,
+        data: withoutEmbeddings(updated),
+        warnings,
+      });
+    }
     if (!body.slug) {
       body.slug = `${body.docType}-${slugify(body.title)}-${Date.now().toString(36)}`;
     }
-    Object.assign(body, await indexFields(body));
+    const indexed = await indexFieldsBestEffort(body);
+    if (indexed.indexError) {
+      warnings.push(
+        `Knowledge tersimpan. Indeks AI belum siap (${indexed.indexError}). Akan dicoba ulang.`,
+      );
+      scheduleKnowledgeReindex();
+    }
+    delete indexed.indexError;
+    Object.assign(body, indexed);
     const created = await HubKnowledgeDoc.create(body);
     return res.status(201).json({
       message: "created",
@@ -222,7 +275,7 @@ router.post("/docs", ...writeGate, async (req, res) => {
     if (error instanceof KnowledgeValidateError) {
       return res.status(error.status || 400).json({ message: error.message });
     }
-    return res.status(500).json({ message: error.message });
+    return res.status(error.status || 500).json({ message: error.message });
   }
 });
 
@@ -234,12 +287,21 @@ router.put("/docs/:id", ...writeGate, async (req, res) => {
     delete body.chunks;
     delete body.hasEmbeddings;
     delete body.embeddingModel;
-    if (body.tags && !Array.isArray(body.tags)) body.tags = [];
+    if (body.appId) body.tags = [String(body.appId).trim()];
+    else if (body.tags && !Array.isArray(body.tags)) body.tags = [];
     const current = await HubKnowledgeDoc.findById(req.params.id).lean();
     if (!current) return res.status(404).json({ message: "not found" });
     const merged = { ...current, ...body };
     const { warnings } = assertKnowledgeDoc(merged);
-    Object.assign(body, await indexFields(merged));
+    const indexed = await indexFieldsBestEffort(merged);
+    if (indexed.indexError) {
+      warnings.push(
+        `Knowledge tersimpan. Indeks AI belum siap (${indexed.indexError}). Akan dicoba ulang.`,
+      );
+      scheduleKnowledgeReindex();
+    }
+    delete indexed.indexError;
+    Object.assign(body, indexed);
     const updated = await HubKnowledgeDoc.findByIdAndUpdate(req.params.id, body, {
       new: true,
       runValidators: true,
@@ -250,7 +312,7 @@ router.put("/docs/:id", ...writeGate, async (req, res) => {
     if (error instanceof KnowledgeValidateError) {
       return res.status(error.status || 400).json({ message: error.message });
     }
-    return res.status(500).json({ message: error.message });
+    return res.status(error.status || 500).json({ message: error.message });
   }
 });
 
