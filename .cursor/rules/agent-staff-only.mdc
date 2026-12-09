@@ -5,9 +5,9 @@ alwaysApply: true
 
 # Agent stays with staff
 
-Read `backend/agent/SCOPE.md` before adding agent tools, channels, or chat audiences.
+Read `backend-midsci/tools/SCOPE.md` before adding Hub HTTP tools.
 
-- Build read tools and answers for staff: stock, price, piutang, orders, apps, knowledge, and extra customer fields.
-- A sales-order draft in chat is allowed. The staff member presses Kirim; the existing sales-order API writes. Do not add a tool that posts to NAV without that button.
-- Do not add a shop login, WhatsApp or other outbound channel, follow-up sender, or any tool that messages a B2B customer.
-- A data lakehouse or richer customer profile is storage. It is not permission to point this agent at the shop.
+- Chat, LLM, sesi, Knowledge staf: NexusCore, bukan Hub.
+- MIDCSI hanya SOAP/REST/SO dan `POST /api/v1/apps/midcsi/tools/:name`.
+- Draf sales order di chat NexusCore boleh. Staf menekan Kirim; API sales-order Hub yang menulis. Jangan POST NAV dari loop chat.
+- Jangan tambah shop login, WhatsApp, atau tool yang pesan ke pelanggan B2B.

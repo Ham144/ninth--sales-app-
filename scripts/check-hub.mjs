@@ -89,9 +89,17 @@ const apps = pm2Apps();
   else bad("pm2 backend", backend.extra);
 }
 {
+  const aiUrl = String(process.env.AI_SERVICE_URL || "").trim();
+  const localAi = !aiUrl || /127\.0\.0\.1|localhost/.test(aiUrl);
   const ai = pm2Status("ai-service", apps);
-  if (ai.ok) ok("pm2 ai-service", ai.extra);
-  else bad("pm2 ai-service", ai.extra);
+  if (localAi) {
+    if (ai.ok) ok("pm2 ai-service", ai.extra);
+    else warnLine("pm2 ai-service (NexusCore boleh di host lain)");
+  } else if (ai.ok) {
+    ok("pm2 ai-service", ai.extra);
+  } else {
+    warnLine("pm2 ai-service di mesin ini (AI_SERVICE_URL remote)");
+  }
 }
 
 try {
@@ -102,8 +110,14 @@ try {
   bad(`hub :${port}`, error.message);
 }
 
-if (existsSync("/home/ham/ai-service/.venv/bin/python")) ok("python venv");
-else bad("python venv", "tidak ada .venv/bin/python");
+if (
+  existsSync("/home/ham/ai-service/.venv/bin/python") ||
+  existsSync("/home/ham/nexuscore/backend-nexuscore/.venv/bin/python")
+) {
+  ok("python venv");
+} else {
+  warnLine("python venv (NexusCore di host lain)");
+}
 
 try {
   await mongoose.connect(process.env.MONGO_URI, { serverSelectionTimeoutMS: 5000 });
@@ -130,11 +144,12 @@ try {
 }
 
 try {
-  const q = await httpGet("http://127.0.0.1:6333/readyz", 5000);
-  if (q.ok) ok("qdrant :6333", q.text);
-  else bad("qdrant :6333", q.text || String(q.status));
+  const qUrl = String(process.env.QDRANT_URL || "http://127.0.0.1:6333").replace(/\/$/, "");
+  const q = await httpGet(`${qUrl}/readyz`, 5000);
+  if (q.ok) ok("qdrant", q.text);
+  else warnLine(`qdrant ${qUrl}`);
 } catch (error) {
-  bad("qdrant :6333", error.message);
+  warnLine(`qdrant ${error.message}`);
 }
 
 {
@@ -143,20 +158,27 @@ try {
   else ok("AI_SERVICE_KEY terisi", `len=${key.length}`);
 }
 
-try {
-  const health = await httpGet("http://127.0.0.1:7080/health", 8000);
-  if (!health.ok) {
-    bad("ai-service /health", String(health.status));
-  } else {
-    ok("ai-service /health", health.text);
-    const body = JSON.parse(health.text);
-    if (body.has_llm_key) ok("ai-service baca LLM key");
-    else bad("ai-service baca LLM key");
-    if (String(body.qdrant || "").startsWith("ok")) ok("ai-service → qdrant collection", body.qdrant);
-    else bad("ai-service → qdrant collection", body.qdrant);
+{
+  const aiUrl = String(process.env.AI_SERVICE_URL || "").trim();
+  const aiBase = (aiUrl || "http://127.0.0.1:7080").replace(/\/$/, "");
+  const localAi = !aiUrl || /127\.0\.0\.1|localhost/.test(aiUrl);
+  try {
+    const health = await httpGet(`${aiBase}/health`, 8000);
+    if (!health.ok) {
+      if (localAi) warnLine(`NexusCore /health ${health.status}`);
+      else bad(`NexusCore /health remote ${health.status}`);
+    } else {
+      ok("NexusCore /health", health.text);
+      const body = JSON.parse(health.text);
+      if (body.has_llm_key) ok("NexusCore baca LLM key");
+      else warnLine("NexusCore baca LLM key");
+      if (String(body.qdrant || "").startsWith("ok")) ok("NexusCore → qdrant", body.qdrant);
+      else warnLine(`NexusCore → qdrant ${body.qdrant}`);
+    }
+  } catch (error) {
+    if (localAi) warnLine(`NexusCore /health ${error.message}`);
+    else bad(`NexusCore /health remote ${error.message}`);
   }
-} catch (error) {
-  bad("ai-service /health", error.message);
 }
 
 try {
