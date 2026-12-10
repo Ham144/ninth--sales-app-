@@ -35,13 +35,19 @@ sshpass -e ssh -o StrictHostKeyChecking=no "$SSH_USER@$PRODUCTION_SERVER" \
   "mkdir -p $REMOTE_DIR/scripts"
 
 RSYNC_SSH="ssh -o StrictHostKeyChecking=no"
-for dir in agent middlewares models routes utils public; do
+for dir in tools middlewares models routes utils public; do
+  if [ ! -d "$SCRIPT_DIR/$dir" ]; then
+    echo "Lewati $dir (tidak ada di repo)"
+    continue
+  fi
   sshpass -e rsync -azP --delete \
     --exclude .env --exclude .env.* \
     -e "$RSYNC_SSH" \
     "$SCRIPT_DIR/$dir/" \
     "$SSH_USER@$PRODUCTION_SERVER:$REMOTE_DIR/$dir/"
 done
+sshpass -e ssh -o StrictHostKeyChecking=no "$SSH_USER@$PRODUCTION_SERVER" \
+  "rm -rf $REMOTE_DIR/agent"
 
 sshpass -e rsync -azP -e "$RSYNC_SSH" \
   "$SCRIPT_DIR/index.js" "$SCRIPT_DIR/xml.js" \

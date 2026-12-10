@@ -1,6 +1,7 @@
 import xml2js from "xml2js";
 import { getItemDimensionXML } from "../xml.js";
 import { fetchData } from "./soap-util.js";
+import { extractNavErrorText } from "./navError.js";
 import {
   getMissingConfigFields,
   SOAP_ITEM_DIMENSION_CONFIG_FIELDS,
@@ -30,9 +31,17 @@ function unwrap(node) {
 export function parseItemDimensionBody(parsed) {
   const fault = parsed?.Envelope?.Body?.Fault;
   if (fault) {
-    const error = new Error(fault?.faultstring || "SOAP Fault tanpa pesan");
+    // xml2js sering beri faultstring sebagai { _: "...", $: { "xml:lang": "en" } }
+    // — new Error(object) jadi message "[object Object]".
+    const faultText =
+      extractNavErrorText(fault) ||
+      extractNavErrorText(fault?.faultstring) ||
+      "SOAP Fault tanpa pesan";
+    const error = new Error(faultText);
     error.status = 502;
-    error.code = fault?.faultcode || null;
+    error.code =
+      extractNavErrorText(fault?.faultcode) ||
+      (typeof fault?.faultcode === "string" ? fault.faultcode : null);
     throw error;
   }
   const body = parsed?.Envelope?.Body || {};

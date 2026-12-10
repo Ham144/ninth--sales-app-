@@ -105,6 +105,17 @@ export const SOAP_CATALOG = [
     tester: "get",
   },
   {
+    id: "SOAP_POST_INVOICE",
+    title: "Post sales invoice",
+    description:
+      "WsPostInvoiceSO — post Sales Order (docNo = SO/…) menjadi Sales Invoice (SI/…). Tester hanya GET.",
+    navOp: NAV_SOAP_OPERATIONS.WS_POST_INVOICE_SO,
+    credentialKey: SOAP_WSNAV_CREDENTIAL_KEY,
+    fields: [],
+    writes: true,
+    tester: "get",
+  },
+  {
     id: "SOAP_CASH_RCPT",
     title: "Jurnal kas masuk",
     description:

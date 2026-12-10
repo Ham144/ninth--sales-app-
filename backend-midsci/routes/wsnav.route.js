@@ -5,6 +5,7 @@ import {
   createCashReceipt,
   getInventoryMulti,
   getShipmentLines,
+  postInvoiceSalesOrder,
   shipSalesOrder,
   undoShipmentLine,
 } from "../utils/wsnavClient.js";
@@ -32,6 +33,18 @@ router.get("/", (_req, res) => {
   return res.json({
     message: "NAV codeunit WSNav. Auth: x-api-key (full) atau JWT staff.",
     credential: "SOAP_WSNAV_URL / USERNAME / PASSWORD",
+    flows: {
+      normal: [
+        "Step 1 (opsional sebelum ship): POST /api/v1/wsnav/inventory → cek stok banyak SKU",
+        "Step 2 (cetak bill / ship): POST /api/v1/wsnav/ship → dapat SO/… dan Sales Shipment SS/…",
+        "Step 3 (bayar part 1 - post invoice): POST /api/v1/wsnav/post-invoice (docNo = SO/…) → dapat SI/…",
+        "Step 4 (bayar part 2 - jurnal kas): POST /api/v1/wsnav/cash-receipt (SO/… + SI/… + amount + PostingDate DD-MM-YYYY) → transaksi lunas",
+      ],
+      void: [
+        "Void step 1: POST /api/v1/wsnav/shipment-lines (shipmentNo = SS/… dari step 2, bukan SO)",
+        "Void step 2: POST /api/v1/wsnav/undo-shipment (per baris aktif: docNo SS/… + lineNo)",
+      ],
+    },
     endpoints: [
       {
         method: "POST",
@@ -44,6 +57,12 @@ router.get("/", (_req, res) => {
           kodeInvoice: "INV-1",
           lines: [{ itemNo: "SKU", qty: 1, unitPrice: 1000 }],
         },
+      },
+      {
+        method: "POST",
+        path: "/api/v1/wsnav/post-invoice",
+        writes: true,
+        body: { docNo: "SO/26/0001" },
       },
       {
         method: "POST",
@@ -83,6 +102,10 @@ router.get("/", (_req, res) => {
 
 router.post("/ship", (req, res) =>
   withOrg(req, res, (org) => shipSalesOrder({ org, body: req.body || {} })),
+);
+
+router.post("/post-invoice", (req, res) =>
+  withOrg(req, res, (org) => postInvoiceSalesOrder({ org, body: req.body || {} })),
 );
 
 router.post("/cash-receipt", (req, res) =>

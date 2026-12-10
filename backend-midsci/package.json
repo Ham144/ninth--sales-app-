@@ -9,8 +9,9 @@
     "rag:index": "node utils/knowledgeIndex.js",
     "qdrant": "bash ../scripts/start-qdrant.sh",
     "ai-service": "bash -lc 'cd ../backend-nexuscore && . .venv/bin/activate && uvicorn app.main:app --host 127.0.0.1 --port 7080'",
-    "dev": "nodemon index.js",
+    "dev": "node tools/genSwagger.js && nodemon --ignore tools/swagger-autogen.json index.js",
     "start": "node index.js",
+    "docs:gen": "node tools/genSwagger.js",
     "build:hub": "cd ../frontend-midcsi && ./node_modules/.bin/vite build"
   },
   "author": "yafizham",
@@ -42,7 +43,8 @@
   },
   "devDependencies": {
     "nodemon": "^3.1.9",
-    "pdf-lib": "^1.17.1"
+    "pdf-lib": "^1.17.1",
+    "swagger-autogen": "^2.23.7"
   },
   "packageManager": "pnpm@10.19.0+sha512.c9fc7236e92adf5c8af42fd5bf1612df99c2ceb62f27047032f4720b33f8eacdde311865e91c411f2774f618d82f320808ecb51718bfa82c060c4ba7c76a32b8"
 }

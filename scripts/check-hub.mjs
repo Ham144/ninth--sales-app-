@@ -2,13 +2,11 @@
 import { execFileSync } from "node:child_process";
 import net from "node:net";
 import process from "node:process";
-import { existsSync } from "node:fs";
 import "dotenv/config";
 import mongoose from "mongoose";
 import Redis from "ioredis";
 
 let fail = 0;
-let warn = 0;
 
 function clip(text) {
   return String(text || "")
@@ -26,11 +24,6 @@ function ok(name, extra = "") {
 function bad(name, extra = "") {
   fail += 1;
   console.log(`  ❌ ${name}${extra ? `  ${clip(extra)}` : ""}`);
-}
-
-function warnLine(name) {
-  warn += 1;
-  console.log(`  ⚠️  ${name}  (opsional / mesin lain)`);
 }
 
 function pm2Apps() {
@@ -78,7 +71,6 @@ async function httpGet(url, ms = 8000) {
 }
 
 const port = String(process.env.PORT || "7047").trim() || "7047";
-const petty = String(process.env.PETTY_CASH_BASE_URL || "").trim();
 const adHost = String(process.env.AD_HOST || "").trim();
 const adPort = String(process.env.AD_PORT || "389").replace(/[^\d].*/, "") || "389";
 
@@ -88,19 +80,6 @@ const apps = pm2Apps();
   if (backend.ok) ok("pm2 backend", backend.extra);
   else bad("pm2 backend", backend.extra);
 }
-{
-  const aiUrl = String(process.env.AI_SERVICE_URL || "").trim();
-  const localAi = !aiUrl || /127\.0\.0\.1|localhost/.test(aiUrl);
-  const ai = pm2Status("ai-service", apps);
-  if (localAi) {
-    if (ai.ok) ok("pm2 ai-service", ai.extra);
-    else warnLine("pm2 ai-service (NexusCore boleh di host lain)");
-  } else if (ai.ok) {
-    ok("pm2 ai-service", ai.extra);
-  } else {
-    warnLine("pm2 ai-service di mesin ini (AI_SERVICE_URL remote)");
-  }
-}
 
 try {
   const hub = await httpGet(`http://127.0.0.1:${port}/`, 5000);
@@ -108,15 +87,6 @@ try {
   else bad(`hub :${port}`, String(hub.status));
 } catch (error) {
   bad(`hub :${port}`, error.message);
-}
-
-if (
-  existsSync("/home/ham/ai-service/.venv/bin/python") ||
-  existsSync("/home/ham/nexuscore/backend-nexuscore/.venv/bin/python")
-) {
-  ok("python venv");
-} else {
-  warnLine("python venv (NexusCore di host lain)");
 }
 
 try {
@@ -143,80 +113,15 @@ try {
   bad("redis :6379", error.message);
 }
 
-try {
-  const qUrl = String(process.env.QDRANT_URL || "http://127.0.0.1:6333").replace(/\/$/, "");
-  const q = await httpGet(`${qUrl}/readyz`, 5000);
-  if (q.ok) ok("qdrant", q.text);
-  else warnLine(`qdrant ${qUrl}`);
-} catch (error) {
-  warnLine(`qdrant ${error.message}`);
-}
-
-{
-  const key = String(process.env.AI_SERVICE_KEY || "").trim();
-  if (!key || key === "change-me") bad("AI_SERVICE_KEY terisi", "kosong atau placeholder");
-  else ok("AI_SERVICE_KEY terisi", `len=${key.length}`);
-}
-
-{
-  const aiUrl = String(process.env.AI_SERVICE_URL || "").trim();
-  const aiBase = (aiUrl || "http://127.0.0.1:7080").replace(/\/$/, "");
-  const localAi = !aiUrl || /127\.0\.0\.1|localhost/.test(aiUrl);
-  try {
-    const health = await httpGet(`${aiBase}/health`, 8000);
-    if (!health.ok) {
-      if (localAi) warnLine(`NexusCore /health ${health.status}`);
-      else bad(`NexusCore /health remote ${health.status}`);
-    } else {
-      ok("NexusCore /health", health.text);
-      const body = JSON.parse(health.text);
-      if (body.has_llm_key) ok("NexusCore baca LLM key");
-      else warnLine("NexusCore baca LLM key");
-      if (String(body.qdrant || "").startsWith("ok")) ok("NexusCore → qdrant", body.qdrant);
-      else warnLine(`NexusCore → qdrant ${body.qdrant}`);
-    }
-  } catch (error) {
-    if (localAi) warnLine(`NexusCore /health ${error.message}`);
-    else bad(`NexusCore /health remote ${error.message}`);
-  }
-}
-
-try {
-  const base = String(process.env.LLM_BASE_URL || "").replace(/\/$/, "");
-  const key = String(process.env.LLM_API_KEY || "").trim();
-  if (!base || !key) throw new Error("LLM_BASE_URL / LLM_API_KEY kosong");
-  const res = await fetch(`${base}/models`, {
-    headers: { Authorization: `Bearer ${key}` },
-    signal: AbortSignal.timeout(15000),
-  });
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
-  const data = await res.json();
-  const n = Array.isArray(data?.data) ? data.data.length : 0;
-  if (!n) throw new Error("daftar model kosong");
-  ok("token LLM /models", `${n} model`);
-} catch (error) {
-  bad("token LLM /models", error.message);
-}
-
 if (adHost) {
   if (await tcp(adHost, adPort)) ok(`LDAP ${adHost}:${adPort}`);
-  else warnLine(`LDAP ${adHost}:${adPort}`);
-}
-
-if (petty) {
-  try {
-    const res = await httpGet(petty, 5000);
-    if (res.ok) ok("petty-cash");
-    else warnLine("petty-cash");
-  } catch {
-    warnLine("petty-cash");
-  }
+  else bad(`LDAP ${adHost}:${adPort}`, "tidak merespons");
 }
 
 console.log("");
-console.log(`Cek: ✅ wajib gagal=${fail}  ⚠️ opsional=${warn}`);
+console.log(`Cek Hub: gagal=${fail}`);
 if (fail) {
-  console.log("Ada layanan wajib yang ❌. Perbaiki lalu deploy lagi.");
+  console.log("Ada layanan Hub yang ❌. NexusCore tidak dicek di sini.");
   process.exit(1);
 }
-console.log("✅ semua cek wajib lulus");
+console.log("✅ Hub lulus");

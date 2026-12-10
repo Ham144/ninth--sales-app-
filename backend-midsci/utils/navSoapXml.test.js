@@ -9,6 +9,7 @@ import {
   buildGetSalesShipmentLinesXml,
   buildSalesOrderAutoPostingShipXml,
   buildSoapXml,
+  buildWsPostInvoiceSOXml,
   buildWsUndoShipmentXml,
   formatNavCashRcptPostingDate,
   formatNavOrderDate,
@@ -103,6 +104,17 @@ test("inventory multi + dispatcher GetStatelessInventory", () => {
   assert.match(alias, new RegExp(NAV_CODEUNIT_NS));
 });
 
+test("WsPostInvoiceSO docNo via builder dan dispatcher", () => {
+  const xml = buildWsPostInvoiceSOXml({ docNo: "SO/26/0001" });
+  assert.match(xml, /<WsPostInvoiceSO xmlns="urn:microsoft-dynamics-schemas\/codeunit\/WSNav">/);
+  assert.match(xml, /<docNo>SO\/26\/0001<\/docNo>/);
+
+  const viaDispatch = buildSoapXml(NAV_SOAP_OPERATIONS.WS_POST_INVOICE_SO, {
+    docNo: "SO/26/0002",
+  });
+  assert.match(viaDispatch, /<docNo>SO\/26\/0002<\/docNo>/);
+});
+
 test("buildSoapXml menolak op asing", () => {
-  assert.throws(() => buildSoapXml("WsPostInvoiceSO", {}), /tidak dikenal/);
+  assert.throws(() => buildSoapXml("UnknownNavOp", {}), /tidak dikenal/);
 });

@@ -18,6 +18,7 @@ test("Super POS memakai satu kredensial SOAP_WSNAV", () => {
     wsnav.map((row) => row.id),
     [
       "SOAP_SHIP",
+      "SOAP_POST_INVOICE",
       "SOAP_CASH_RCPT",
       "SOAP_INVENTORY_MULTI",
       "SOAP_SHIPMENT_LINES",

@@ -1,5 +1,5 @@
 import xml2js from "xml2js";
-import { fetchData } from "./soap-util.js";
+import { ntlmExchange } from "./soap-util.js";
 import { getMissingConfigFields } from "./orgConfigFields.js";
 import {
   NAV_SOAP_OPERATIONS,
@@ -7,6 +7,7 @@ import {
   buildGetInventoryByLocationMultipleXml,
   buildGetSalesShipmentLinesXml,
   buildSalesOrderAutoPostingShipXml,
+  buildWsPostInvoiceSOXml,
   buildWsUndoShipmentXml,
   defaultSoapAction,
   formatNavCashRcptPostingDate,
@@ -123,16 +124,27 @@ export async function callWsnav({ org, operationKey, xml }) {
     error.missingFields = missing;
     throw error;
   }
-  const raw = await fetchData({
+  const { statusCode, body: raw } = await ntlmExchange({
+    method: "post",
     xml,
     username: org.SOAP_WSNAV_USERNAME,
     password: org.SOAP_WSNAV_PASSWORD,
     url: org.SOAP_WSNAV_URL,
     SOAPAction: defaultSoapAction(operationKey),
+    timeoutMs: 30000,
   });
   if (!raw) {
-    const error = new Error("Response kosong dari NAV");
+    const hint =
+      statusCode === 401
+        ? " — cek SOAP_WSNAV_USERNAME / SOAP_WSNAV_PASSWORD"
+        : statusCode === 404
+          ? " — cek SOAP_WSNAV_URL"
+          : "";
+    const error = new Error(
+      `Response kosong dari NAV (HTTP ${statusCode ?? "unknown"}${hint})`,
+    );
     error.status = 502;
+    error.navStatusCode = statusCode;
     throw error;
   }
   let parsed;
@@ -268,6 +280,22 @@ export async function shipSalesOrder({ org, body }) {
     xml,
   });
   return { ...result, header: payload.header, lines: payload.lines };
+}
+
+export async function postInvoiceSalesOrder({ org, body = {} }) {
+  const docNo = String(body.docNo || body.documentNo || body.salesOrderNo || "").trim();
+  if (!docNo) {
+    const error = new Error("Wajib: docNo (No. Sales Order SO/… hasil dari /wsnav/ship)");
+    error.status = 400;
+    throw error;
+  }
+  const xml = buildWsPostInvoiceSOXml({ docNo });
+  const result = await callWsnav({
+    org,
+    operationKey: NAV_SOAP_OPERATIONS.WS_POST_INVOICE_SO,
+    xml,
+  });
+  return { ...result, docNo };
 }
 
 export async function createCashReceipt({ org, body }) {

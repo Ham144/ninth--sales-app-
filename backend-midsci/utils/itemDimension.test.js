@@ -43,3 +43,28 @@ test("SOAP fault dilempar", () => {
     /item missing/,
   );
 });
+
+test("SOAP faultstring object dari xml2js tidak jadi [object Object]", () => {
+  assert.throws(
+    () =>
+      parseItemDimensionBody({
+        Envelope: {
+          Body: {
+            Fault: {
+              faultcode: { _: "soap:Server", $: { "xmlns:a": "urn:x" } },
+              faultstring: {
+                _: "The Item EMM20K18GW does not exist.",
+                $: { "xml:lang": "en" },
+              },
+            },
+          },
+        },
+      }),
+    (err) => {
+      assert.equal(err.status, 502);
+      assert.match(err.message, /EMM20K18GW does not exist/);
+      assert.doesNotMatch(err.message, /\[object Object\]/);
+      return true;
+    },
+  );
+});

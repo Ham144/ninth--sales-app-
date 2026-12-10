@@ -11,6 +11,7 @@ export const NAV_XMLPORTS = {
 
 export const NAV_SOAP_OPERATIONS = {
   SALES_ORDER_AUTO_POSTING_SHIP: "SalesOrderAutoPostingShip",
+  WS_POST_INVOICE_SO: "WsPostInvoiceSO",
   GET_SALES_SHIPMENT_LINES: "GetSalesShipmentLines",
   WS_UNDO_SHIPMENT: "WsUndoShipment",
   CREATE_CASH_RCPT_JOURNAL: "CreateCashRcptJournal",
@@ -121,6 +122,11 @@ export const buildGetSalesShipmentLinesXml = ({ codDocNumber } = {}) =>
             ${xmlField("cod_DocNumber", codDocNumber)}
         </GetSalesShipmentLines>`);
 
+export const buildWsPostInvoiceSOXml = ({ docNo } = {}) =>
+  wrapEnvelope(`        <WsPostInvoiceSO xmlns="${NAV_CODEUNIT_NS}">
+            ${xmlField("docNo", docNo)}
+        </WsPostInvoiceSO>`);
+
 export const buildWsUndoShipmentXml = ({ docNo, lineNo } = {}) =>
   wrapEnvelope(`        <WsUndoShipment xmlns="${NAV_CODEUNIT_NS}">
             ${xmlField("docNo", docNo)}
@@ -179,6 +185,8 @@ export const buildSoapXml = (operationKey, payload = {}) => {
   switch (operationKey) {
     case NAV_SOAP_OPERATIONS.SALES_ORDER_AUTO_POSTING_SHIP:
       return buildSalesOrderAutoPostingShipXml(payload);
+    case NAV_SOAP_OPERATIONS.WS_POST_INVOICE_SO:
+      return buildWsPostInvoiceSOXml(payload);
     case NAV_SOAP_OPERATIONS.GET_SALES_SHIPMENT_LINES:
       return buildGetSalesShipmentLinesXml(payload);
     case NAV_SOAP_OPERATIONS.WS_UNDO_SHIPMENT:

@@ -4,10 +4,15 @@ import {
   SOAP_WSNAV_CREDENTIAL_KEY,
 } from "./soapCatalog.js";
 import {
+  buildCreateCashRcptJournalXml,
   buildGetInventoryByLocationMultipleXml,
   buildGetSalesShipmentLinesXml,
+  buildSalesOrderAutoPostingShipXml,
+  buildWsPostInvoiceSOXml,
+  buildWsUndoShipmentXml,
   defaultSoapAction,
 } from "./navSoapXml.js";
+import { mapCashPayload, mapShipPayload } from "./wsnavClient.js";
 import { ntlmExchange } from "./soap-util.js";
 
 const MAX_XML = 20000;
@@ -43,9 +48,10 @@ export const SOAP_PROBES = {
   SOAP_INVENTORY: { mode: "inventory", operation: "GetInventoryOnlyByLocation" },
   SOAP_ITEM_DIMENSION: { mode: "itemDimension" },
   SOAP_TRANSACTION: { mode: "get" },
-  SOAP_SHIP: { mode: "get" },
-  SOAP_CASH_RCPT: { mode: "get" },
-  SOAP_UNDO_SHIPMENT: { mode: "get" },
+  SOAP_SHIP: { mode: "ship" },
+  SOAP_POST_INVOICE: { mode: "postInvoice" },
+  SOAP_CASH_RCPT: { mode: "cashRcpt" },
+  SOAP_UNDO_SHIPMENT: { mode: "undoShipment" },
   SOAP_SHIPMENT_LINES: { mode: "shipmentLines" },
   SOAP_INVENTORY_MULTI: { mode: "inventoryMulti" },
 };
@@ -200,9 +206,54 @@ export async function runSoapProbe(org, body = {}) {
       locationCode,
     });
     note = "GetInventoryByLocationMultiple. Tidak mengubah stok.";
+  } else if (probe.mode === "ship") {
+    let payload = body;
+    if (typeof body.payloadJson === "string" && body.payloadJson.trim()) {
+      try {
+        payload = JSON.parse(body.payloadJson);
+      } catch {
+        const error = new Error("payloadJson tidak valid untuk SOAP_SHIP");
+        error.status = 400;
+        throw error;
+      }
+    }
+    requestXml = buildSalesOrderAutoPostingShipXml(mapShipPayload(payload));
+    note = "SalesOrderAutoPostingShip — mengirim SOAP POST ke NAV.";
+  } else if (probe.mode === "postInvoice") {
+    const docNo = String(body.docNo || body.documentNo || "").trim();
+    if (!docNo) {
+      const error = new Error("Isi docNo (No. Sales Order SO/…) untuk uji SOAP_POST_INVOICE");
+      error.status = 400;
+      throw error;
+    }
+    requestXml = buildWsPostInvoiceSOXml({ docNo });
+    note = "WsPostInvoiceSO — mengirim SOAP POST ke NAV.";
+  } else if (probe.mode === "cashRcpt") {
+    let payload = body;
+    if (typeof body.payloadJson === "string" && body.payloadJson.trim()) {
+      try {
+        payload = JSON.parse(body.payloadJson);
+      } catch {
+        const error = new Error("payloadJson tidak valid untuk SOAP_CASH_RCPT");
+        error.status = 400;
+        throw error;
+      }
+    }
+    requestXml = buildCreateCashRcptJournalXml(mapCashPayload(payload));
+    note = "CreateCashRcptJournal — mengirim SOAP POST ke NAV.";
+  } else if (probe.mode === "undoShipment") {
+    const docNo = String(body.docNo || body.shipmentNo || body.documentNo || "").trim();
+    const lineNo = Number(body.lineNo);
+    if (!docNo || !Number.isFinite(lineNo) || lineNo <= 0) {
+      const error = new Error("Isi docNo (SS/…) dan lineNo (> 0) untuk uji SOAP_UNDO_SHIPMENT");
+      error.status = 400;
+      throw error;
+    }
+    requestXml = buildWsUndoShipmentXml({ docNo, lineNo });
+    note = "WsUndoShipment — mengirim SOAP POST ke NAV.";
   } else {
     note =
-      "GET endpoint saja. Operasi ini menulis ke NAV (ship / kas / undo / sales order), jadi tester tidak mengirim SOAP body.";
+      "GET endpoint saja. Operasi ini menulis ke NAV (sales order), jadi tester tidak mengirim SOAP body.";
   }
 
   const response = await ntlmExchange({

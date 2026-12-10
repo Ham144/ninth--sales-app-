@@ -229,6 +229,63 @@ function ProbeFields({ serviceId, probeParams, setProbeParams }) {
       </div>
     );
   }
+  if (serviceId === "SOAP_POST_INVOICE") {
+    return (
+      <div className="field">
+        <label>
+          <code>docNo</code>
+        </label>
+        <input
+          value={probeParams.docNo}
+          onChange={set("docNo")}
+          placeholder="No. Sales Order SO/…"
+        />
+      </div>
+    );
+  }
+  if (serviceId === "SOAP_UNDO_SHIPMENT") {
+    return (
+      <div className="config-grid">
+        <div className="field">
+          <label>
+            <code>docNo</code>
+          </label>
+          <input
+            value={probeParams.docNo}
+            onChange={set("docNo")}
+            placeholder="No. Sales Shipment SS/…"
+          />
+        </div>
+        <div className="field">
+          <label>
+            <code>lineNo</code>
+          </label>
+          <input
+            type="number"
+            value={probeParams.lineNo}
+            onChange={set("lineNo")}
+            placeholder="10000"
+          />
+        </div>
+      </div>
+    );
+  }
+  if (serviceId === "SOAP_SHIP" || serviceId === "SOAP_CASH_RCPT") {
+    const key = serviceId === "SOAP_SHIP" ? "shipJson" : "cashJson";
+    return (
+      <div className="field">
+        <label>
+          <code>payloadJson</code>
+        </label>
+        <textarea
+          rows={12}
+          style={{ fontFamily: "monospace", fontSize: "12px" }}
+          value={probeParams[key]}
+          onChange={set(key)}
+        />
+      </div>
+    );
+  }
   if (
     serviceId === "SOAP_INVENTORY_MULTI" ||
     serviceId === "SOAP_STOCK" ||
@@ -291,10 +348,34 @@ function ProbeResult({ soapProbe }) {
   );
 }
 
+function CredentialFields({ prefix, fields, form, setField, passwordConfigured }) {
+  return (
+    <div className="config-grid soap-fields">
+      {fields.map(({ suffix, hint }) => {
+        const key = `${prefix}_${suffix}`;
+        const isPassword = suffix === "PASSWORD";
+        return (
+          <div className={`field${suffix === "URL" || suffix === "XMLNS" ? " span-2" : ""}`} key={key}>
+            <label>
+              <code>{key}</code>
+              {isPassword && passwordConfigured[key] ? " · sudah terisi" : ""}
+            </label>
+            <input
+              type={isPassword ? "password" : "text"}
+              value={form[key] ?? ""}
+              onChange={(e) => setField(key, e.target.value)}
+              placeholder={hint}
+            />
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
 export default function KonfigurasiSoapPage() {
   const [form, setForm] = useState(emptyForm);
   const [catalog, setCatalog] = useState(FALLBACK_CATALOG);
-  const [openIndex, setOpenIndex] = useState(0);
   const [passwordConfigured, setPasswordConfigured] = useState({});
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
@@ -302,6 +383,8 @@ export default function KonfigurasiSoapPage() {
   const [saving, setSaving] = useState(false);
   const [testingSmtp, setTestingSmtp] = useState(false);
   const [testingSoap, setTestingSoap] = useState("");
+  const [selectedId, setSelectedId] = useState(FALLBACK_CATALOG[0].id);
+  const [wsnavProbeId, setWsnavProbeId] = useState("SOAP_INVENTORY_MULTI");
   const [soapProbe, setSoapProbe] = useState(null);
   const [probeParams, setProbeParams] = useState({
     documentNo: "",
@@ -309,6 +392,53 @@ export default function KonfigurasiSoapPage() {
     itemNo: "",
     locationCode: "",
     shipmentNo: "",
+    docNo: "",
+    lineNo: "10000",
+    shipJson: JSON.stringify(
+      {
+        header: {
+          documentNo: "TEST2612100001",
+          sellToCustNo: "112184",
+          shiptToCode: "",
+          orderDate: new Date().toISOString().slice(0, 10),
+          locationCode: "R_GLD_F",
+          dim1: "",
+          customerPriceGrp: "",
+          salespersonCode: "RIZKI",
+          sellToContact: "",
+          noSeries: "SO-RTL",
+          kodeInvoice: "INV0001",
+        },
+        lines: [
+          {
+            itemNo: "10EGKA",
+            qty: 1,
+            unitPrice: 525700,
+            lineDiscountAmount: "",
+            promoCode: "",
+            uom: "",
+            catatan: "",
+          },
+        ],
+      },
+      null,
+      2,
+    ),
+    cashJson: JSON.stringify(
+      {
+        journalTemplateName: "CASH RCPT",
+        journalBatchName: "DEFAULT",
+        documentNo: "SO/RTL-26/10/00011",
+        postingDate: new Date().toISOString().slice(0, 10),
+        accountNo: "112184",
+        amount: 525700,
+        balAccountType: "Bank Account",
+        balAccountNo: "KAS",
+        appliesToDocNo: "SI/RTL-26/10/00011",
+      },
+      null,
+      2,
+    ),
   });
 
   useEffect(() => {
@@ -325,6 +455,9 @@ export default function KonfigurasiSoapPage() {
         setPasswordConfigured(res?.passwordConfigured || {});
         if (Array.isArray(res?.soapCatalog) && res.soapCatalog.length) {
           setCatalog(res.soapCatalog);
+          setSelectedId((current) =>
+            res.soapCatalog.some((row) => row.id === current) ? current : res.soapCatalog[0].id,
+          );
         }
       } catch (err) {
         setError(err.message || "Gagal memuat config");
@@ -333,9 +466,6 @@ export default function KonfigurasiSoapPage() {
       }
     })();
   }, []);
-
-  const pageServices = catalog.filter((row) => row.credentialKey !== "SOAP_WSNAV");
-  const wsnavOps = catalog.filter((row) => row.credentialKey === "SOAP_WSNAV");
 
   const setField = (key, value) => {
     setForm((prev) => ({ ...prev, [key]: value }));
@@ -386,6 +516,14 @@ export default function KonfigurasiSoapPage() {
         itemNo: probeParams.itemNo,
         locationCode: probeParams.locationCode,
         shipmentNo: probeParams.shipmentNo,
+        docNo: probeParams.docNo,
+        lineNo: probeParams.lineNo,
+        payloadJson:
+          row.id === "SOAP_SHIP"
+            ? probeParams.shipJson
+            : row.id === "SOAP_CASH_RCPT"
+              ? probeParams.cashJson
+              : undefined,
       });
       setSoapProbe({ ...res, service: row.id });
       setMessage(res?.message || "SOAP menjawab");
@@ -415,264 +553,192 @@ export default function KonfigurasiSoapPage() {
     return <div className="panel">Memuat konfigurasi...</div>;
   }
 
-  const active = pageServices[openIndex] || pageServices[0];
+  const wsnavOps = catalog.filter((row) => row.credentialKey === "SOAP_WSNAV");
+  const navServices = [
+    ...catalog.filter((row) => row.credentialKey !== "SOAP_WSNAV"),
+    {
+      id: "SOAP_WSNAV",
+      title: "Codeunit WSNav (POS)",
+      description:
+        "Satu kredensial (URL, username, password) untuk semua endpoint /api/v1/wsnav/* (inventory, ship, post-invoice, cash-receipt, shipment-lines, undo-shipment).",
+      credentialKey: "SOAP_WSNAV",
+    },
+  ];
+  const selected = navServices.find((row) => row.id === selectedId) || navServices[0];
+  const ownCreds = selected && selected.credentialKey !== "SOAP_WSNAV";
+  const activeProbe = ownCreds
+    ? selected
+    : wsnavOps.find((row) => row.id === wsnavProbeId) || wsnavOps[0] || selected;
 
   return (
     <div>
       <header className="page-head">
         <p className="page-kicker">Integrasi</p>
         <h1>Konfigurasi</h1>
-        <p>
-          Nama field sama persis dengan{" "}
-          <code>Organization.model.js</code>. Field kosong tidak menimpa nilai
-          lama.
-        </p>
+        <p>Field kosong tidak menimpa nilai lama.</p>
       </header>
 
       {error && <div className="alert error">{error}</div>}
       {message && <div className="alert ok">{message}</div>}
 
-      <section className="panel config-section">
-        <p className="panel-kicker">Direktori</p>
-        <h2>Active Directory</h2>
-        <p className="config-section-hint">
-          Field: <code>AD_HOST</code>, <code>AD_PORT</code>,{" "}
-          <code>AD_DOMAIN</code>, <code>AD_BASE_DN</code>
-        </p>
-        <div className="config-grid">
-          {AD_FIELDS.map(({ key, hint }) => (
-            <div className="field" key={key}>
-              <label>
-                <code>{key}</code>
-              </label>
-              <input
-                value={form[key] ?? ""}
-                onChange={(e) => setField(key, e.target.value)}
-                placeholder={hint}
-              />
+      <div className="soap-split">
+        <div className="soap-split-pane">
+          <section className="panel config-section">
+            <h2>Active Directory</h2>
+            <div className="config-grid">
+              {AD_FIELDS.map(({ key, hint }) => (
+                <div className="field" key={key}>
+                  <label>
+                    <code>{key}</code>
+                  </label>
+                  <input
+                    value={form[key] ?? ""}
+                    onChange={(e) => setField(key, e.target.value)}
+                    placeholder={hint}
+                  />
+                </div>
+              ))}
             </div>
-          ))}
-        </div>
-      </section>
+          </section>
 
-      <section className="panel config-section">
-        <div className="toolbar" style={{ justifyContent: "space-between" }}>
-          <div>
-            <p className="panel-kicker">Email</p>
-            <h2 style={{ margin: 0 }}>SMTP</h2>
-            <p className="config-section-hint" style={{ marginBottom: 0 }}>
-              Field: <code>EMAIL_HOST</code>, <code>EMAIL_PORT</code>,{" "}
-              <code>EMAIL_USER</code>, <code>EMAIL_PASS</code>,{" "}
-              <code>EMAIL_SECURE</code>
-            </p>
-          </div>
-          <button
-            type="button"
-            className="btn secondary"
-            onClick={onTestSmtp}
-            disabled={testingSmtp}
-          >
-            {testingSmtp ? "Menguji…" : "Uji kirim email"}
-          </button>
-        </div>
-        <div className="config-grid">
-          {SMTP_FIELDS.map(({ key, hint }) => (
-            <div className="field" key={key}>
-              <label>
-                <code>{key}</code>
-                {key === "EMAIL_PASS" && passwordConfigured.EMAIL_PASS
-                  ? " · sudah terisi"
-                  : ""}
-              </label>
+          <section className="panel config-section">
+            <div className="toolbar" style={{ justifyContent: "space-between" }}>
+              <h2 style={{ margin: 0 }}>SMTP</h2>
+              <button
+                type="button"
+                className="btn secondary"
+                onClick={onTestSmtp}
+                disabled={testingSmtp}
+              >
+                {testingSmtp ? "Menguji…" : "Uji kirim email"}
+              </button>
+            </div>
+            <div className="config-grid">
+              {SMTP_FIELDS.map(({ key, hint }) => (
+                <div className="field" key={key}>
+                  <label>
+                    <code>{key}</code>
+                    {key === "EMAIL_PASS" && passwordConfigured.EMAIL_PASS ? " · sudah terisi" : ""}
+                  </label>
+                  <input
+                    type={key === "EMAIL_PASS" ? "password" : "text"}
+                    value={form[key] ?? ""}
+                    onChange={(e) => setField(key, e.target.value)}
+                    placeholder={hint}
+                  />
+                </div>
+              ))}
+            </div>
+            <label className="check-row">
               <input
-                type={key === "EMAIL_PASS" ? "password" : "text"}
-                value={form[key] ?? ""}
-                onChange={(e) => setField(key, e.target.value)}
-                placeholder={hint}
+                type="checkbox"
+                checked={Boolean(form.EMAIL_SECURE)}
+                onChange={(e) => setField("EMAIL_SECURE", e.target.checked)}
               />
-            </div>
-          ))}
-        </div>
-        <label className="check-row">
-          <input
-            type="checkbox"
-            checked={Boolean(form.EMAIL_SECURE)}
-            onChange={(e) => setField("EMAIL_SECURE", e.target.checked)}
-          />
-          <code>EMAIL_SECURE</code> — TLS/SSL langsung (biasanya port 465)
-        </label>
-      </section>
+              <code>EMAIL_SECURE</code> — TLS/SSL langsung (biasanya port 465)
+            </label>
+          </section>
 
-      <section className="panel config-section">
-        <p className="panel-kicker">NAV</p>
-        <h2>SOAP halaman</h2>
-        <p className="config-section-hint">
-          Satu endpoint per layanan (page NAV). Isi URL, user, password,
-          SOAPAction, dan XMLNS milik page itu.
-        </p>
-        <div className="soap-tabs">
-          {pageServices.map((service, index) => (
-            <button
-              key={service.id}
-              type="button"
-              className={`soap-tab${openIndex === index ? " active" : ""}`}
-              onClick={() => {
-                setOpenIndex(index);
-                setSoapProbe(null);
-              }}
-              title={service.description}
-            >
-              {service.title}
-            </button>
-          ))}
-        </div>
-        {active ? (
-          <div className="soap-panel">
-            <div className="soap-panel-head">
-              <strong>{active.title}</strong>
-              <code>{active.id}</code>
-            </div>
-            <p className="soap-desc">{active.description}</p>
-            {active.navOp ? (
-              <p className="soap-probe-note">
-                Operasi NAV: <code>{active.navOp}</code>
-                {active.writes ? " · menulis ke NAV" : " · baca saja"}
-              </p>
-            ) : null}
-            <div className="config-grid soap-fields">
-              {PAGE_FIELDS.map(({ suffix, hint }) => {
-                const key = `${active.credentialKey}_${suffix}`;
-                const isPassword = suffix === "PASSWORD";
-                return (
-                  <div
-                    className={`field${suffix === "URL" || suffix === "XMLNS" ? " span-2" : ""}`}
-                    key={key}
-                  >
-                    <label>
-                      <code>{key}</code>
-                      {isPassword && passwordConfigured[key]
-                        ? " · sudah terisi"
-                        : ""}
-                    </label>
-                    <input
-                      type={isPassword ? "password" : "text"}
-                      value={form[key] ?? ""}
-                      onChange={(e) => setField(key, e.target.value)}
-                      placeholder={hint}
-                    />
-                  </div>
-                );
-              })}
-            </div>
-            <div className="soap-probe">
-              <ProbeFields
-                serviceId={active.id}
-                probeParams={probeParams}
-                setProbeParams={setProbeParams}
-              />
-              <div className="soap-probe-actions">
+          <section className="panel config-section">
+            <h2>SOAP NAV</h2>
+            <p className="config-section-hint">Pilih layanan, isi kredensial. Uji di panel kanan.</p>
+            <nav className="soap-nav" aria-label="Layanan SOAP">
+              {navServices.map((service) => (
                 <button
+                  key={service.id}
                   type="button"
-                  className="btn secondary"
-                  onClick={() => onTestSoap(active)}
-                  disabled={Boolean(testingSoap)}
+                  className={service.id === selected?.id ? "active" : ""}
+                  onClick={() => {
+                    setSelectedId(service.id);
+                    setSoapProbe(null);
+                  }}
                 >
-                  {testingSoap === active.id ? "Menguji…" : "Uji SOAP"}
+                  {service.title}
                 </button>
-                <p className="soap-probe-note">
-                  {active.tester === "get"
-                    ? "Hanya GET endpoint. Tidak mengirim SOAP tulis ke NAV."
-                    : "Password kosong memakai yang tersimpan."}
-                </p>
-              </div>
-              {soapProbe?.service === active.id ? (
-                <ProbeResult soapProbe={soapProbe} />
-              ) : null}
+              ))}
+            </nav>
+            {selected ? (
+              <>
+                <p className="soap-desc">{selected.description}</p>
+                {ownCreds ? (
+                  <CredentialFields
+                    prefix={selected.credentialKey}
+                    fields={PAGE_FIELDS}
+                    form={form}
+                    setField={setField}
+                    passwordConfigured={passwordConfigured}
+                  />
+                ) : (
+                  <CredentialFields
+                    prefix="SOAP_WSNAV"
+                    fields={WSNAV_FIELDS}
+                    form={form}
+                    setField={setField}
+                    passwordConfigured={passwordConfigured}
+                  />
+                )}
+              </>
+            ) : null}
+            <div className="actions" style={{ marginTop: "1rem" }}>
+              <button className="btn" onClick={onSave} disabled={saving}>
+                {saving ? "Menyimpan…" : "Simpan konfigurasi"}
+              </button>
             </div>
-          </div>
-        ) : null}
-      </section>
-
-      <section className="panel config-section">
-        <p className="panel-kicker">NAV</p>
-        <h2>Codeunit WSNav (POS)</h2>
-        <p className="config-section-hint">
-          Satu URL + user + password. SOAPAction dan XMLNS tidak disimpan — sudah
-          ada di kode. NoSeries / customer default tidak di org; isi saat
-          memanggil ship atau kas.
-        </p>
-        <div className="config-grid soap-fields">
-          {WSNAV_FIELDS.map(({ suffix, hint }) => {
-            const key = `SOAP_WSNAV_${suffix}`;
-            const isPassword = suffix === "PASSWORD";
-            return (
-              <div className={`field${suffix === "URL" ? " span-2" : ""}`} key={key}>
-                <label>
-                  <code>{key}</code>
-                  {isPassword && passwordConfigured[key] ? " · sudah terisi" : ""}
-                </label>
-                <input
-                  type={isPassword ? "password" : "text"}
-                  value={form[key] ?? ""}
-                  onChange={(e) => setField(key, e.target.value)}
-                  placeholder={hint}
-                />
-              </div>
-            );
-          })}
+          </section>
         </div>
-        <div className="soap-op-list">
-          {wsnavOps.map((op) => (
-            <div className="soap-panel soap-op-card" key={op.id}>
-              <div className="soap-panel-head">
-                <strong>{op.title}</strong>
-                <code>{op.id}</code>
-              </div>
-              <p className="soap-desc">{op.description}</p>
-              <p className="soap-probe-note">
-                Operasi NAV: <code>{op.navOp}</code>
-                {op.soapAction ? (
-                  <>
-                    {" "}
-                    · SOAPAction: <code>{op.soapAction}</code>
-                  </>
+
+        <aside className="soap-split-pane test">
+          <section className="panel config-section">
+            <h2>Uji</h2>
+            {activeProbe ? (
+              <>
+                <p className="soap-desc">{selected.title}</p>
+                {!ownCreds && wsnavOps.length > 0 ? (
+                  <div className="field" style={{ marginBottom: "0.75rem" }}>
+                    <label>Operasi WSNav</label>
+                    <select
+                      value={activeProbe.id}
+                      onChange={(e) => {
+                        setWsnavProbeId(e.target.value);
+                        setSoapProbe(null);
+                      }}
+                    >
+                      {wsnavOps.map((op) => (
+                        <option key={op.id} value={op.id}>
+                          {op.title} ({op.navOp})
+                        </option>
+                      ))}
+                    </select>
+                    <p className="config-section-hint" style={{ marginTop: "0.35rem" }}>
+                      {activeProbe.description}
+                    </p>
+                  </div>
                 ) : null}
-                {op.writes ? " · menulis ke NAV" : " · baca saja"}
-              </p>
-              <div className="soap-probe">
-                <ProbeFields
-                  serviceId={op.id}
-                  probeParams={probeParams}
-                  setProbeParams={setProbeParams}
-                />
-                <div className="soap-probe-actions">
+                <div className="soap-probe">
+                  <ProbeFields
+                    serviceId={activeProbe.id}
+                    probeParams={probeParams}
+                    setProbeParams={setProbeParams}
+                  />
                   <button
                     type="button"
                     className="btn secondary"
-                    onClick={() => onTestSoap(op)}
+                    onClick={() => onTestSoap(activeProbe)}
                     disabled={Boolean(testingSoap)}
                   >
-                    {testingSoap === op.id ? "Menguji…" : "Uji"}
+                    {testingSoap === activeProbe.id ? "Menguji…" : "Uji SOAP"}
                   </button>
-                  <p className="soap-probe-note">
-                    {op.tester === "get"
-                      ? "Hanya GET endpoint. Tidak mengirim SOAP tulis."
-                      : "Memakai kredensial WSNav di atas."}
-                  </p>
+                  {soapProbe?.service === activeProbe.id ? (
+                    <ProbeResult soapProbe={soapProbe} />
+                  ) : null}
                 </div>
-                {soapProbe?.service === op.id ? (
-                  <ProbeResult soapProbe={soapProbe} />
-                ) : null}
-              </div>
-            </div>
-          ))}
-        </div>
-        <div className="actions" style={{ marginTop: "1rem" }}>
-          <button className="btn" onClick={onSave} disabled={saving}>
-            {saving ? "Menyimpan…" : "Simpan konfigurasi"}
-          </button>
-        </div>
-      </section>
+              </>
+            ) : (
+              <p className="config-section-hint">Pilih layanan di kiri.</p>
+            )}
+          </section>
+        </aside>
+      </div>
     </div>
   );
 }

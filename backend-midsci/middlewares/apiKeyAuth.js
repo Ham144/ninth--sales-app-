@@ -2,7 +2,7 @@ import IntegrationKeyModel from "../models/IntegrationKey.model.js";
 
 const apiKeyAuth = async (req, res, next) => {
   try {
-    const xapiKey = req.headers["x-api-key"];
+    const xapiKey = String(req.headers["x-api-key"] || "").trim();
 
 
     if (!xapiKey) {
@@ -37,7 +37,7 @@ const apiKeyAuth = async (req, res, next) => {
 
 export async function publicCatalogKeyAuth(req, res, next) {
   try {
-    const xapiKey = req.headers["x-api-key"];
+    const xapiKey = String(req.headers["x-api-key"] || "").trim();
     if (!xapiKey) {
       return res.status(401).json({ message: "Missing x-api-key header" });
     }

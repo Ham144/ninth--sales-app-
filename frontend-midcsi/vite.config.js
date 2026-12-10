@@ -15,19 +15,16 @@ export default {
   esbuild: {
     jsx: "automatic",
   },
-  // Production: Express serves this from backend-midsci/public.
   build: {
     outDir: path.resolve(__dirname, "../backend-midsci/public"),
     emptyOutDir: true,
   },
   server: {
-    host: "0.0.0.0",
+    host: true,
     port: 5174,
-    strictPort: true,
-    allowedHosts: true,
     proxy: {
       "/api": {
-        target: process.env.VITE_PROXY_TARGET || "http://192.168.169.12:7047",
+        target: process.env.VITE_PROXY_TARGET || "http://127.0.0.1:7047",
         changeOrigin: true,
         configure: (proxy) => {
           proxy.on("proxyRes", (proxyRes) => {
@@ -47,7 +44,7 @@ export default {
         },
       },
       "/uploads": {
-        target: process.env.VITE_PROXY_TARGET || "http://192.168.169.12:7047",
+        target: process.env.VITE_PROXY_TARGET || "http://127.0.0.1:7047",
         changeOrigin: true,
       },
     },

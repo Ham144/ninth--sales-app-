@@ -1,5 +1,6 @@
 /** Walk Express 4 routers. FastAPI-style catalog without writing each path. */
 
+export const STAGING_API_BASE = "http://192.168.169.12:7047";
 export const PUBLIC_API_BASE = "https://s-bit2.muara.co.id/open";
 
 function joinPath(prefix, child) {
@@ -72,17 +73,48 @@ function tagFor(path) {
 
 function authHint(middlewares) {
   const names = new Set(middlewares || []);
-  if (names.has("apiKeyAuth") || names.has("publicCatalogKeyAuth")) return "x-api-key";
-  if (names.has("authenticate") || names.has("requireIT")) return "Bearer hub JWT / cookie";
+  if (names.has("publicCatalogKeyAuth")) {
+    return "x-api-key (public-catalog atau full)";
+  }
+  if (names.has("apiKeyAuth")) return "x-api-key (full, bukan katalog publik)";
+  if (names.has("authenticate")) {
+    return "x-api-key (full) atau JWT staff";
+  }
+  if (names.has("requireIT") || names.has("authorize")) {
+    return "JWT staff (IT)";
+  }
   return "";
 }
 
-export function openapiFromApp(app, { curated } = {}) {
+const WSNAV_FLOW_ORDER = [
+  "/api/v1/wsnav",
+  "/api/v1/wsnav/inventory",
+  "/api/v1/wsnav/ship",
+  "/api/v1/wsnav/post-invoice",
+  "/api/v1/wsnav/cash-receipt",
+  "/api/v1/wsnav/shipment-lines",
+  "/api/v1/wsnav/undo-shipment",
+];
+
+function wsnavRank(openapiPath) {
+  const idx = WSNAV_FLOW_ORDER.indexOf(openapiPath);
+  return idx === -1 ? 999 : idx;
+}
+
+export function openapiFromApp(app, { curated, autogen } = {}) {
   const paths = {};
-  for (const row of listExpressRoutes(app)) {
+  const rows = listExpressRoutes(app).sort((a, b) => {
+    const aWs = a.openapiPath.startsWith("/api/v1/wsnav");
+    const bWs = b.openapiPath.startsWith("/api/v1/wsnav");
+    if (aWs && bWs) return wsnavRank(a.openapiPath) - wsnavRank(b.openapiPath);
+    return 0;
+  });
+  for (const row of rows) {
     if (row.path === "/api/openapi.json" || row.path === "/api/docs" || row.path === "/api/postman.json") continue;
     const pathKey = row.openapiPath;
-    const curatedOp = curated?.paths?.[pathKey]?.[row.method.toLowerCase()];
+    const methodLower = row.method.toLowerCase();
+    const curatedOp = curated?.paths?.[pathKey]?.[methodLower];
+    const autoOp = autogen?.paths?.[pathKey]?.[methodLower];
     const params = [...String(row.path).matchAll(/:([A-Za-z0-9_]+)/g)].map((match) => ({
       name: match[1],
       in: "path",
@@ -90,29 +122,78 @@ export function openapiFromApp(app, { curated } = {}) {
       schema: { type: "string" },
     }));
     const auth = authHint(row.middlewares);
+    const isPublicAuth = pathKey.startsWith("/api/auth/") || pathKey.startsWith("/api/org/");
+    const usesApiKey = !isPublicAuth && (pathKey.startsWith("/api/v1/") || auth.includes("x-api-key"));
+    const hasJsonBody = methodLower === "post" || methodLower === "put" || methodLower === "patch";
     paths[pathKey] = paths[pathKey] || {};
-    paths[pathKey][row.method.toLowerCase()] = curatedOp || {
-      tags: [tagFor(row.path)],
-      summary: `${row.method} ${pathKey}`,
-      description: auth ? `Auth: ${auth}` : undefined,
-      parameters: params.length ? params : undefined,
-      responses: { 200: { description: "OK" } },
-    };
+    if (curatedOp) {
+      paths[pathKey][methodLower] = curatedOp;
+    } else if (autoOp) {
+      paths[pathKey][methodLower] = {
+        ...autoOp,
+        tags: autoOp.tags?.length ? autoOp.tags : [tagFor(row.path)],
+        summary: autoOp.summary || `${row.method} ${pathKey}`,
+        description: autoOp.description || (auth ? `Auth: ${auth}` : undefined),
+        security: usesApiKey ? [{ apiKey: [] }] : [],
+      };
+    } else {
+      paths[pathKey][methodLower] = {
+        tags: [tagFor(row.path)],
+        summary: `${row.method} ${pathKey}`,
+        description: auth ? `Auth: ${auth}` : undefined,
+        security: usesApiKey ? [{ apiKey: [] }] : [],
+        parameters: params.length ? params : undefined,
+        requestBody: hasJsonBody
+          ? {
+              required: false,
+              content: {
+                "application/json": {
+                  schema: { type: "object", additionalProperties: true },
+                  example: {},
+                },
+              },
+            }
+          : undefined,
+        responses: { 200: { description: "OK" } },
+      };
+    }
   }
   return {
     openapi: "3.0.3",
     info: {
       title: "CSI Hub API",
       version: "1.0.0",
-      description:
-        "Digenerate dari route Express yang terpasang. Body/query detail hanya ada pada path yang punya spec kurasi (agent + katalog publik). Import Postman: GET /api/postman.json",
+      description: [
+        "Server: Staging http://192.168.169.12:7047 dan Production https://s-bit2.muara.co.id/open.",
+        "Klik Authorize → paste x-api-key (CSIOPEN_…) untuk langsung Try it out.",
+      ].join(" "),
     },
-    servers: [{ url: PUBLIC_API_BASE, description: "Production /open (tanpa /so)" }],
+    servers:
+      process.env.NODE_ENV === "production"
+        ? [
+            { url: PUBLIC_API_BASE, description: "Production" },
+            { url: STAGING_API_BASE, description: "Staging" },
+          ]
+        : [
+            { url: STAGING_API_BASE, description: "Staging" },
+            { url: PUBLIC_API_BASE, description: "Production" },
+          ],
+    components: {
+      securitySchemes: {
+        apiKey: {
+          type: "apiKey",
+          in: "header",
+          name: "x-api-key",
+          description: "Dari tab Integrasi → Generate. Scope full untuk uji WSNav/REST. Jangan taruh di JS toko.",
+        },
+      },
+    },
+    security: [{ apiKey: [] }],
     paths,
   };
 }
 
-export function postmanFromApp(app, { name = "CSI Hub API", baseUrl = "{{baseUrl}}" } = {}) {
+export function postmanFromApp(app, { name = "CSI Hub API", baseUrl = "{{baseUrl}}", curated } = {}) {
   const groups = new Map();
   for (const row of listExpressRoutes(app)) {
     if (row.path === "/api/openapi.json" || row.path === "/api/docs" || row.path === "/api/postman.json") continue;
@@ -120,8 +201,8 @@ export function postmanFromApp(app, { name = "CSI Hub API", baseUrl = "{{baseUrl
     if (!groups.has(tag)) groups.set(tag, []);
     const headers = [];
     const auth = authHint(row.middlewares);
-    if (auth === "x-api-key") headers.push({ key: "x-api-key", value: "{{apiKey}}" });
-    if (auth.startsWith("Bearer")) headers.push({ key: "Authorization", value: "Bearer {{hubToken}}" });
+    if (auth.includes("x-api-key")) headers.push({ key: "x-api-key", value: "{{apiKey}}" });
+    if (auth.includes("JWT")) headers.push({ key: "Authorization", value: "Bearer {{hubToken}}" });
     if (row.method !== "GET" && row.method !== "DELETE") {
       headers.push({ key: "Content-Type", value: "application/json" });
     }
@@ -134,7 +215,15 @@ export function postmanFromApp(app, { name = "CSI Hub API", baseUrl = "{{baseUrl
         body:
           row.method === "GET" || row.method === "DELETE"
             ? undefined
-            : { mode: "raw", raw: "{}" },
+            : {
+                mode: "raw",
+                raw: JSON.stringify(
+                  curated?.paths?.[row.openapiPath]?.[row.method.toLowerCase()]
+                    ?.requestBody?.content?.["application/json"]?.example || {},
+                  null,
+                  2,
+                ),
+              },
       },
     });
   }

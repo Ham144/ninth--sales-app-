@@ -29,15 +29,14 @@ router.post(
     const {
       username: usernameRaw,
       password,
-      selectedOrg,
       captchaToken,
       BYPASS_TURNSTILE_KEY,
       BYPASS_OTP_KEY,
     } = req.body;
-    if (!usernameRaw || !password || !selectedOrg) {
+    if (!usernameRaw || !password) {
       return res.status(400).json({
         success: false,
-        message: "perlu melengkapi semua credentials",
+        message: "username dan password diperlukan",
       });
     }
 
@@ -64,7 +63,7 @@ router.post(
     }
 
 
-    const OrgDB = await Org.findById(selectedOrg);
+    const OrgDB = await Org.findOne({})
     if (!OrgDB) {
       return res.status(400).json({
         success: false,
@@ -119,7 +118,7 @@ router.post(
       //cari apakah user demikian sudah ada
       let userDB = await UserRefrensi.findOne({
         username,
-        org: selectedOrg,
+        org: OrgDB._id,
         authMethod: "ldap",
       }).select(
         "-password -createdAt -email -otp -refreshToken -role -otpExpired -_2faSecret  -updatedAt -__v",
@@ -137,7 +136,7 @@ router.post(
       if (!userDB) {
         userDB = new UserRefrensi({
           username,
-          org: selectedOrg,
+          org: OrgDB._id,
           role: isFirstMember ? "owner" : "member",
           authMethod: "ldap",
           displayName: userLDAP["displayName"],
@@ -157,7 +156,7 @@ router.post(
           updateData.$addToSet.owners = userDB._id;
         }
 
-        await Org.findByIdAndUpdate(selectedOrg, updateData);
+        await Org.findByIdAndUpdate(OrgDB._id, updateData);
       }
 
       //jika user sebelumnya memiliki description yg berbeda dengan ldap :ganti
@@ -307,15 +306,14 @@ router.post("/login/app", async (req, res) => {
   const {
     username,
     password,
-    selectedOrg,
     captchaToken,
     BYPASS_TURNSTILE_KEY,
   } = req.body;
 
-  if (!username || !password || !selectedOrg) {
+  if (!username || !password ) {
     return res.status(400).json({
       success: false,
-      message: "Perlu melengkapi semua credentials",
+      message: "username dan password diperlukan",
     });
   }
   const userAgent = req.headers["user-agent"] || "";
@@ -341,7 +339,7 @@ router.post("/login/app", async (req, res) => {
   }
 
 
-  const OrgDB = await Org.findById(selectedOrg);
+  const OrgDB = await Org.findOne({});
   if (!OrgDB) {
     return res.status(400).json({
       success: false,
@@ -364,7 +362,7 @@ router.post("/login/app", async (req, res) => {
   } else {
     userDB = await UserRefrensi.findOne({
       username,
-      org: selectedOrg,
+      org: OrgDB._id,
     });
   }
 
@@ -384,10 +382,10 @@ router.post("/login/app", async (req, res) => {
     });
   }
 
-  if (username == "SUPERTENANT" && OrgDB._id != selectedOrg) {
+  if (username == "SUPERTENANT" ) {
     await UserRefrensi.findOneAndUpdate(
       { username },
-      { $set: { org: OrgDB._id } },
+      { $set: { org: OrgDB._id } }, 
     );
     console.log("org terhubung ke supertenant telah berganti");
   }

@@ -50,6 +50,12 @@ const corsOrigin = [
         "https://s-bit2.muara.co.id",
         "http://192.168.169.3:7047",
         "http://192.168.169.3",
+        "http://192.168.169.12:7047",
+        "http://192.168.169.12:5174",
+        "http://localhost:7047",
+        "http://127.0.0.1:7047",
+        "http://localhost:5174",
+        "http://127.0.0.1:5174",
       ]
     : [
         "http://192.168.169.12:1991",
@@ -62,16 +68,14 @@ const corsOrigin = [
         "http://192.168.169.12:7047",
         "http://127.0.0.1:7047",
         "http://localhost:7047",
+        "http://192.168.169.3:7047",
+        "http://192.168.169.3",
       ]),
   ...envOrigins,
 ];
 
 const app = express();
 
-//midlerwares
-app.use(express.json({ limit: "20mb" }));
-app.use(express.urlencoded({ extended: true, limit: "20mb" }));
-app.use(cookieParser());
 async function corsOriginAllowed(origin) {
   if (!origin) return true;
   if (corsOrigin.includes(origin)) return true;
@@ -83,6 +87,7 @@ async function corsOriginAllowed(origin) {
   }
 }
 
+// CORS harus sebelum body parser agar error 400 (JSON invalid) tetap membawa header CORS.
 app.use(
   cors({
     origin: (origin, callback) => {
@@ -94,6 +99,11 @@ app.use(
     credentials: true,
   }),
 );
+
+//midlerwares
+app.use(express.json({ limit: "20mb" }));
+app.use(express.urlencoded({ extended: true, limit: "20mb" }));
+app.use(cookieParser());
 
 // Serve static files from uploads directory
 app.use("/uploads", express.static(path.join(process.cwd(), "uploads")));
@@ -137,11 +147,21 @@ app.use("/api/v1/public", publicCatalogKeyAuth, publicCatalogRoutes);
 app.use("/api/v1/hub", hubRoutes);
 app.use("/api/v1/apps", createAppToolsRouter({ limiter: createRedisLimiter(redisService) }));
 
+function loadAutogenOpenApi() {
+  try {
+    const file = path.join(process.cwd(), "tools", "swagger-autogen.json");
+    if (!fs.existsSync(file)) return null;
+    return JSON.parse(fs.readFileSync(file, "utf8"));
+  } catch {
+    return null;
+  }
+}
+
 app.get("/api/openapi.json", (_req, res) => {
-  res.json(openapiFromApp(app, { curated: curatedOpenApi }));
+  res.json(openapiFromApp(app, { curated: curatedOpenApi, autogen: loadAutogenOpenApi() }));
 });
 app.get("/api/postman.json", (_req, res) => {
-  res.json(postmanFromApp(app, { name: "CSI Hub API" }));
+  res.json(postmanFromApp(app, { name: "CSI Hub API", curated: curatedOpenApi }));
 });
 app.get("/api/docs", (_req, res) => {
   res.type("html").send(swaggerUiHtml("/api/openapi.json"));

@@ -337,7 +337,7 @@ router.post("/new", async (req, res) => {
     };
     let salesOrderResponseXml;
 
-    if (!vendor || vendor == "PHILIPS") {
+    if (!vendor ) {
       salesOrderResponseXml = await requestSalesOrder({
         DocumentNo: globalIndex,
         ExtDoc: req.user.username,
@@ -374,7 +374,7 @@ router.post("/new", async (req, res) => {
         });
       }
     }
-
+    
     const generatedSalesOrder = await SalesOrder.create({
       return_value:
         salesOrderResponseXml?.return_value ??

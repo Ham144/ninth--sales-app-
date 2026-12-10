@@ -25,9 +25,16 @@ router.get("/", async (req, res) => {
     const result = await readItemDimension({ itemNo, org });
     return res.json(result);
   } catch (error) {
+    const rawMessage = error?.message;
+    const message =
+      typeof rawMessage === "string" && rawMessage && rawMessage !== "[object Object]"
+        ? rawMessage
+        : typeof rawMessage === "object" && rawMessage
+          ? JSON.stringify(rawMessage)
+          : "Internal server error";
     return res.status(error?.status || 500).json({
       error: true,
-      message: error?.message || "Internal server error",
+      message,
       missingFields: error?.missingFields,
     });
   }

@@ -16,9 +16,41 @@ test("walker membaca nested router tanpa tulis path manual", () => {
   assert.equal(keys.includes("GET /api/v1/product/getByNo/{no}"), true);
   assert.equal(keys.includes("POST /api/v1/product/new"), true);
 
-  const spec = openapiFromApp(app);
+  const spec = openapiFromApp(app, {
+    curated: {
+      paths: {
+        "/api/v1/product/new": {
+          post: {
+            requestBody: {
+              content: { "application/json": { example: { sku: "X" } } },
+            },
+          },
+        },
+      },
+    },
+  });
   assert.ok(spec.paths["/api/v1/product/getByNo/{no}"].get);
-  const postman = postmanFromApp(app);
+  assert.deepEqual(
+    spec.paths["/api/v1/product/new"].post.requestBody.content["application/json"].example,
+    { sku: "X" },
+  );
+  const postman = postmanFromApp(app, {
+    curated: {
+      paths: {
+        "/api/v1/product/new": {
+          post: {
+            requestBody: {
+              content: { "application/json": { example: { sku: "X" } } },
+            },
+          },
+        },
+      },
+    },
+  });
+  const newReq = postman.item
+    .flatMap((folder) => folder.item)
+    .find((item) => item.name === "POST /api/v1/product/new");
+  assert.equal(JSON.parse(newReq.request.body.raw).sku, "X");
   assert.equal(postman.info.schema.includes("collection"), true);
   const names = postman.item.flatMap((folder) => folder.item.map((item) => item.name));
   assert.equal(names.some((name) => name.includes("GET /api/v1/product/list")), true);

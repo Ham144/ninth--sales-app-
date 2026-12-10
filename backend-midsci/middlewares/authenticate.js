@@ -37,14 +37,14 @@ export function verifyFirstValidToken(tokens, secret, verify = jwt.verify) {
 
 const authenticate = async (req, res, next) => {
   //check for the api key first if its backend to backend
-  const xapiKey = req.headers["x-api-key"];
+  const xapiKey = String(req.headers["x-api-key"] || "").trim();
   if (xapiKey) {
     const apiKey = await IntegrationKeyModel.findOne({ apiKey: xapiKey });
 
     if (
       !apiKey ||
       apiKey.status === "revoked" ||
-      apiKey.expiredAt < Date.now()
+      (apiKey.expiredAt && new Date(apiKey.expiredAt).getTime() < Date.now())
     ) {
       return res.status(401).json({ message: "Api key sudah tidak valid" });
     }
