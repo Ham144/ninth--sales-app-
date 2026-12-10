@@ -12,7 +12,7 @@ test("setiap probe punya deskripsi di catalog", () => {
   }
 });
 
-test("Super POS memakai satu kredensial SOAP_WSNAV", () => {
+test("WSNav memakai satu kredensial SOAP_WSNAV_JE", () => {
   const wsnav = SOAP_CATALOG.filter((row) => row.credentialKey === SOAP_WSNAV_CREDENTIAL_KEY);
   assert.deepEqual(
     wsnav.map((row) => row.id),

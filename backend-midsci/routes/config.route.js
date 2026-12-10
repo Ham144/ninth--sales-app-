@@ -120,7 +120,11 @@ router.post("/soap/test", async (req, res) => {
     if (!SOAP_PROBES[service]) {
       return res.status(400).json({ message: "Layanan SOAP tidak dikenal." });
     }
-    const cred = SOAP_CATALOG_BY_ID[service]?.credentialKey || service;
+    const baseCred = SOAP_CATALOG_BY_ID[service]?.credentialKey || service;
+    const cred =
+      req.body?.credentialKey === "SOAP_WSNAV_BEZTRO" && baseCred === "SOAP_WSNAV_JE"
+        ? "SOAP_WSNAV_BEZTRO"
+        : baseCred;
     const select = [
       `${cred}_URL`,
       `${cred}_USERNAME`,

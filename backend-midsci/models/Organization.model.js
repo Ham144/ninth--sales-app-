@@ -135,11 +135,14 @@ const organizationSchema = new mongoose.Schema(
     SOAP_ITEM_DIMENSION_SOAPACTION: String,
     SOAP_ITEM_DIMENSION_XMLNS: String,
 
-    // Codeunit WSNav Super POS (ship, kas, inventory multi, void).
+    // Codeunit WSNav (ship, post invoice, kas, inventory multi, void).
     // SOAPAction/XMLNS/op names ada di soapCatalog.js + navSoapXml.js, bukan di sini.
-    SOAP_WSNAV_URL: String,
-    SOAP_WSNAV_USERNAME: String,
-    SOAP_WSNAV_PASSWORD: String,
+    SOAP_WSNAV_JE_URL: String,
+    SOAP_WSNAV_JE_USERNAME: String,
+    SOAP_WSNAV_JE_PASSWORD: String,
+    SOAP_WSNAV_BEZTRO_URL: String,
+    SOAP_WSNAV_BEZTRO_USERNAME: String,
+    SOAP_WSNAV_BEZTRO_PASSWORD: String,
 
     //END SOAP---------------
   },

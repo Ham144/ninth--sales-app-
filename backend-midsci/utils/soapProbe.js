@@ -56,8 +56,13 @@ export const SOAP_PROBES = {
   SOAP_INVENTORY_MULTI: { mode: "inventoryMulti" },
 };
 
-const credentialPrefix = (service) =>
-  SOAP_CATALOG_BY_ID[service]?.credentialKey || service;
+const credentialPrefix = (service, overrideKey) => {
+  const base = SOAP_CATALOG_BY_ID[service]?.credentialKey || service;
+  if (overrideKey === "SOAP_WSNAV_BEZTRO" && base === SOAP_WSNAV_CREDENTIAL_KEY) {
+    return "SOAP_WSNAV_BEZTRO";
+  }
+  return base;
+};
 
 const clip = (text) => {
   const raw = String(text ?? "");
@@ -105,13 +110,13 @@ export async function runSoapProbe(org, body = {}) {
     throw error;
   }
 
-  const cred = credentialPrefix(service);
+  const cred = credentialPrefix(service, body.credentialKey);
   const catalog = SOAP_CATALOG_BY_ID[service];
   const url = pick(body.url, org?.[`${cred}_URL`]);
   const username = pick(body.username, org?.[`${cred}_USERNAME`]);
   const password = pick(body.password, org?.[`${cred}_PASSWORD`]);
   const derivedAction =
-    cred === SOAP_WSNAV_CREDENTIAL_KEY && catalog?.navOp
+    catalog?.credentialKey === SOAP_WSNAV_CREDENTIAL_KEY && catalog?.navOp
       ? defaultSoapAction(catalog.navOp)
       : "";
   const soapAction = pick(body.soapAction, org?.[`${cred}_SOAPACTION`] || derivedAction);

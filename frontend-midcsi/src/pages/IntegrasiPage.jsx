@@ -20,7 +20,8 @@ function snippetFor(key) {
 
 export default function IntegrasiPage() {
   const { path } = useRoute();
-  const docs = path.startsWith("/integrasi/api") || path.startsWith("/keys/api");
+  const keysOnly = path === "/integrasi" || path === "/keys" || path.startsWith("/integrasi/keys");
+  const docs = !keysOnly;
   const user = useAuthStore((s) => s.user);
   const canManage = isIT(user);
   const [form, setForm] = useState(emptyForm);
@@ -97,45 +98,63 @@ export default function IntegrasiPage() {
     }
   };
 
+  if (docs) {
+    return (
+      <div className="flex h-full min-h-0 flex-col">
+        <IntegrasiApiDocs />
+      </div>
+    );
+  }
+
   return (
-    <div className="mx-auto max-w-4xl px-1 pb-16">
+    <div className="mx-auto max-w-4xl px-1 pb-16 text-slate-200">
       <header className="mb-6">
-        <h1 className="text-xl font-semibold tracking-tight">Integrasi</h1>
-        <p className="mt-1 max-w-2xl text-sm text-ink-soft">
-          Key REST MIDCSI. Chat staf bukan di sini.
+        <p className="text-[0.65rem] font-semibold tracking-[0.16em] text-teal-400/90 uppercase">
+          Integrasi
+        </p>
+        <h1 className="mt-1 text-xl font-semibold tracking-tight text-white">Daftar key</h1>
+        <p className="mt-1 max-w-2xl text-sm text-slate-400">
+          Generate / kelola <code className="text-teal-200">x-api-key</code> untuk Try it out di Swagger.
         </p>
         <nav className="mt-3 flex gap-2 text-sm">
           <Link
-            to="/integrasi"
-            exact
-            className={`rounded-lg px-3 py-1.5 ${docs ? "text-ink-soft" : "bg-leaf/10 font-medium text-leaf-deep"}`}
-          >
-            Kunci
-          </Link>
-          <Link
             to="/integrasi/api"
-            className={`rounded-lg px-3 py-1.5 ${docs ? "bg-leaf/10 font-medium text-leaf-deep" : "text-ink-soft"}`}
+            className="rounded-lg px-3 py-1.5 text-slate-400 hover:bg-white/5 hover:text-white"
           >
             API
+          </Link>
+          <Link
+            to="/integrasi"
+            exact
+            className="rounded-lg bg-teal-700/30 px-3 py-1.5 font-medium text-teal-200"
+          >
+            Kunci
           </Link>
         </nav>
       </header>
 
-      {docs ? (
-        <IntegrasiApiDocs />
-      ) : (
-        <>
-          {error && <p className="mb-3 text-sm text-accent">{error}</p>}
+      <>
+          {error && <p className="mb-3 text-sm text-amber-400">{error}</p>}
 
           {generated?.apiKey && (
-            <section className="mb-6 rounded-xl border border-leaf/20 bg-white p-4">
-              <p className="text-sm font-medium">Key baru — simpan sekarang, tidak ditampilkan ulang.</p>
-              <code className="mt-2 block break-all rounded-lg bg-paper px-3 py-2 text-xs">{generated.apiKey}</code>
+            <section className="mb-6 rounded-xl border border-teal-500/25 bg-[#111827] p-4">
+              <p className="text-sm font-medium text-white">Key baru — simpan sekarang, tidak ditampilkan ulang.</p>
+              <code className="mt-2 block break-all rounded-lg bg-[#0b1220] px-3 py-2 font-mono text-xs text-teal-200">
+                {generated.apiKey}
+              </code>
               <div className="mt-3 flex flex-wrap gap-2">
-                <button type="button" className="hub-btn-ghost" onClick={() => copyText("key", generated.apiKey)}>
+                <button
+                  type="button"
+                  className="rounded-lg border border-white/10 bg-white/5 px-3 py-1.5 text-xs text-slate-200 hover:bg-white/10"
+                  onClick={() => copyText("key", generated.apiKey)}
+                >
                   {copied === "key" ? "Tersalin" : "Copy key"}
                 </button>
-                <button type="button" className="hub-btn-ghost" onClick={() => copyText("snippet", snippetFor(generated))}>
+                <button
+                  type="button"
+                  className="rounded-lg border border-white/10 bg-white/5 px-3 py-1.5 text-xs text-slate-200 hover:bg-white/10"
+                  onClick={() => copyText("snippet", snippetFor(generated))}
+                >
                   {copied === "snippet" ? "Tersalin" : "Copy contoh HTTP"}
                 </button>
               </div>
@@ -143,22 +162,25 @@ export default function IntegrasiPage() {
           )}
 
           {canManage ? (
-            <form onSubmit={onGenerate} className="mb-8 grid gap-4">
-              <h2 className="text-sm font-semibold">Generate koneksi</h2>
-              <label className="grid gap-1 text-sm">
+            <form
+              onSubmit={onGenerate}
+              className="mb-8 grid gap-4 rounded-xl border border-white/10 bg-[#111827] p-4"
+            >
+              <h2 className="text-sm font-semibold text-white">Generate koneksi</h2>
+              <label className="grid gap-1 text-sm text-slate-300">
                 Nama
                 <input
-                  className="hub-input"
+                  className="rounded-lg border border-white/10 bg-[#0b1220] px-3 py-2 text-slate-100 outline-none focus:border-teal-500/50"
                   value={form.name}
                   onChange={(e) => setForm((s) => ({ ...s, name: e.target.value }))}
                   placeholder="Aplikasi pemanggil REST"
                   required
                 />
               </label>
-              <label className="grid gap-1 text-sm">
+              <label className="grid gap-1 text-sm text-slate-300">
                 Scope
                 <select
-                  className="hub-input"
+                  className="rounded-lg border border-white/10 bg-[#0b1220] px-3 py-2 text-slate-100 outline-none focus:border-teal-500/50"
                   value={form.scope}
                   onChange={(e) => setForm((s) => ({ ...s, scope: e.target.value }))}
                 >
@@ -166,10 +188,10 @@ export default function IntegrasiPage() {
                   <option value="full">REST penuh</option>
                 </select>
               </label>
-              <label className="grid gap-1 text-sm">
+              <label className="grid gap-1 text-sm text-slate-300">
                 Origin CORS (satu per baris)
                 <textarea
-                  className="hub-input"
+                  className="rounded-lg border border-white/10 bg-[#0b1220] px-3 py-2 text-slate-100 outline-none focus:border-teal-500/50"
                   rows={2}
                   placeholder="https://app.example"
                   value={form.allowedOrigins}
@@ -177,16 +199,23 @@ export default function IntegrasiPage() {
                 />
               </label>
               <div>
-                <button className="hub-btn" type="submit">
+                <button
+                  className="rounded-lg bg-teal-700 px-4 py-2 text-sm font-semibold text-white hover:bg-teal-600"
+                  type="submit"
+                >
                   Generate
                 </button>
               </div>
             </form>
           ) : (
-            <p className="mb-6 text-sm text-ink-soft">
+            <p className="mb-6 text-sm text-slate-400">
               Hanya user IT yang boleh generate / hapus key.
               {!user && (
-                <button type="button" className="ml-2 hub-btn-ghost" onClick={() => navigate("/login")}>
+                <button
+                  type="button"
+                  className="ml-2 rounded-lg border border-white/10 px-3 py-1.5 text-xs text-slate-200 hover:bg-white/5"
+                  onClick={() => navigate("/login")}
+                >
                   Masuk
                 </button>
               )}
@@ -195,20 +224,25 @@ export default function IntegrasiPage() {
 
           <section>
             <div className="mb-2 flex items-center justify-between gap-2">
-              <h2 className="text-sm font-semibold">Daftar key</h2>
-              <button className="hub-btn-ghost" type="button" onClick={load} disabled={loading}>
+              <h2 className="text-sm font-semibold text-white">Daftar key</h2>
+              <button
+                className="rounded-lg border border-white/10 bg-white/5 px-3 py-1.5 text-xs text-slate-200 hover:bg-white/10"
+                type="button"
+                onClick={load}
+                disabled={loading}
+              >
                 Refresh
               </button>
             </div>
-            <ul className="overflow-hidden rounded-xl border border-leaf/15 bg-white">
+            <ul className="overflow-hidden rounded-xl border border-white/10 bg-[#111827]">
               {keys.map((item) => {
                 const open = editing?.id === item._id;
                 return (
-                  <li key={item._id} className="border-b border-leaf/10 px-3 py-3 last:border-0">
+                  <li key={item._id} className="border-b border-white/5 px-3 py-3 last:border-0">
                     <div className="flex flex-wrap items-start justify-between gap-2">
                       <div>
-                        <p className="font-medium">{item.projectName}</p>
-                        <p className="text-xs text-ink-soft">
+                        <p className="font-medium text-white">{item.projectName}</p>
+                        <p className="text-xs text-slate-400">
                           {item.scope === "public-catalog" ? "katalog publik" : "REST penuh"} · {item.status}
                         </p>
                       </div>
@@ -216,7 +250,7 @@ export default function IntegrasiPage() {
                         <div className="flex gap-2">
                           <button
                             type="button"
-                            className="hub-btn-ghost"
+                            className="rounded-lg border border-white/10 bg-white/5 px-3 py-1.5 text-xs text-slate-200 hover:bg-white/10"
                             onClick={() =>
                               setEditing(
                                 open
@@ -230,7 +264,11 @@ export default function IntegrasiPage() {
                           >
                             {open ? "Tutup" : "Origin"}
                           </button>
-                          <button type="button" className="text-sm text-accent" onClick={() => onDelete(item._id)}>
+                          <button
+                            type="button"
+                            className="text-sm text-rose-400 hover:text-rose-300"
+                            onClick={() => onDelete(item._id)}
+                          >
                             Hapus
                           </button>
                         </div>
@@ -239,13 +277,17 @@ export default function IntegrasiPage() {
                     {open && (
                       <div className="mt-3 grid gap-3">
                         <textarea
-                          className="hub-input"
+                          className="rounded-lg border border-white/10 bg-[#0b1220] px-3 py-2 text-slate-100 outline-none focus:border-teal-500/50"
                           rows={2}
                           value={editing.origins}
                           onChange={(e) => setEditing((s) => ({ ...s, origins: e.target.value }))}
                           placeholder="https://app.example"
                         />
-                        <button type="button" className="hub-btn w-fit" onClick={() => saveEdit(item)}>
+                        <button
+                          type="button"
+                          className="w-fit rounded-lg bg-teal-700 px-4 py-2 text-sm font-semibold text-white hover:bg-teal-600"
+                          onClick={() => saveEdit(item)}
+                        >
                           Simpan
                         </button>
                       </div>
@@ -254,12 +296,11 @@ export default function IntegrasiPage() {
                 );
               })}
               {!keys.length && !loading && (
-                <li className="px-3 py-4 text-sm text-ink-soft">Belum ada data / belum terotorisasi.</li>
+                <li className="px-3 py-4 text-sm text-slate-400">Belum ada data / belum terotorisasi.</li>
               )}
             </ul>
           </section>
-        </>
-      )}
+      </>
     </div>
   );
 }

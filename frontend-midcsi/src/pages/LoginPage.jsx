@@ -27,7 +27,7 @@ export default function LoginPage() {
       const token = res?.access_token || null;
       setAuthToken(token);
       setSession(user, token);
-      navigate("/");
+      navigate("/integrasi/api");
     } catch (err) {
       setError(err.message || "Login gagal.");
     } finally {

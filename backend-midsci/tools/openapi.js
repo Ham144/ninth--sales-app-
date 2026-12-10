@@ -171,7 +171,7 @@ export const openApi = {
     "/api/v1/wsnav": {
       get: {
         ...wsnavAuth,
-        summary: "Daftar kontrak & urutan alur WSNav Super POS",
+        summary: "Daftar kontrak & urutan alur WSNav",
         description: [
           "Tidak memanggil NAV. Auth x-api-key (full) atau JWT staff.",
           "Alur normal (jual → bayar lunas): (1) opsional POST /wsnav/inventory → (2) POST /wsnav/ship (dapat SO/… & SS/…) → (3) POST /wsnav/post-invoice (input SO/…, dapat SI/…) → (4) POST /wsnav/cash-receipt (SO/… + SI/… + amount + PostingDate DD-MM-YYYY).",
@@ -223,25 +223,25 @@ export const openApi = {
             },
           },
           {
-            sellToCustNo: "C001",
-            noSeries: "SO",
-            locationCode: "OUT1",
-            kodeInvoice: "INV-2026-0001",
+            sellToCustNo: "104260",
+            noSeries: "SO-JE",
+            locationCode: "MNG2_JUAL",
+            kodeInvoice: "INV-je-test-00001",
             orderDate: "2026-12-10",
-            salespersonCode: "SPG1",
+            salespersonCode: "RIZKI",
             shiptToCode: "",
             dim1: "",
             customerPriceGrp: "",
             sellToContact: "",
             lines: [
               {
-                itemNo: "SKU1",
+                itemNo: "BL101PL",
                 qty: 2,
-                unitPrice: 15000,
+                unitPrice: 0,
                 lineDiscountAmount: 0,
                 promoCode: "",
                 uom: "PCS",
-                catatan: "",
+                catatan: "TEST",
               },
             ],
           },
@@ -381,7 +381,198 @@ export function swaggerUiHtml(specUrl = "/api/openapi.json") {
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <title>CSI Hub API</title>
   <link rel="stylesheet" href="https://unpkg.com/swagger-ui-dist@5.17.14/swagger-ui.css"/>
-  <style>body{margin:0}</style>
+  <style>
+    :root { color-scheme: dark; }
+    html, body { margin: 0; background: #0b1220; }
+    body { font-family: "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif; }
+    .swagger-ui { color: #e2e8f0 !important; }
+    .swagger-ui .topbar { display: none; }
+    .swagger-ui .information-container.wrapper { padding: 1.25rem 1rem 0.5rem; }
+    .swagger-ui .info { margin: 0 0 1rem; }
+    .swagger-ui .info .title { color: #f8fafc !important; font-size: 1.55rem; }
+    .swagger-ui .info .title small.version-stamp { background: #134e4a !important; }
+    .swagger-ui .info .title small { background: transparent !important; color: #94a3b8 !important; }
+    .swagger-ui .info p,
+    .swagger-ui .info li,
+    .swagger-ui .info table,
+    .swagger-ui .markdown p,
+    .swagger-ui .markdown li,
+    .swagger-ui .markdown code,
+    .swagger-ui .renderedMarkdown p,
+    .swagger-ui .renderedMarkdown li,
+    .swagger-ui a.nostyle,
+    .swagger-ui a.nostyle:visited,
+    .swagger-ui .opblock-description-wrapper,
+    .swagger-ui .opblock-description-wrapper p,
+    .swagger-ui .opblock-external-docs-wrapper p,
+    .swagger-ui .response-col_description,
+    .swagger-ui .response-col_description *,
+    .swagger-ui .parameter__name,
+    .swagger-ui .parameter__type,
+    .swagger-ui .parameter__in,
+    .swagger-ui .parameter__deprecated,
+    .swagger-ui label,
+    .swagger-ui .tab li,
+    .swagger-ui .tab li button.tablinks,
+    .swagger-ui .response-col_status,
+    .swagger-ui table thead tr td,
+    .swagger-ui table thead tr th,
+    .swagger-ui table tbody tr td,
+    .swagger-ui .model-title,
+    .swagger-ui .model,
+    .swagger-ui .prop-type,
+    .swagger-ui .prop-format,
+    .swagger-ui .prop-enum,
+    .swagger-ui .servers > label,
+    .swagger-ui .servers-title,
+    .swagger-ui .loading-container .loading:after {
+      color: #e2e8f0 !important;
+    }
+    .swagger-ui .opblock .opblock-summary-path,
+    .swagger-ui .opblock .opblock-summary-path a,
+    .swagger-ui .opblock .opblock-summary-path span,
+    .swagger-ui .opblock .opblock-summary-path__deprecated {
+      color: #f8fafc !important;
+    }
+    .swagger-ui .opblock .opblock-summary-description {
+      color: #94a3b8 !important;
+    }
+    .swagger-ui .opblock .opblock-summary-operation-id {
+      color: #64748b !important;
+    }
+    .swagger-ui .scheme-container {
+      background: #111827 !important;
+      box-shadow: none !important;
+      border-bottom: 1px solid rgba(148,163,184,.16);
+      padding: 0.85rem 0;
+    }
+    .swagger-ui .btn.authorize {
+      background: transparent !important;
+      border-color: #2dd4bf !important;
+      color: #5eead4 !important;
+    }
+    .swagger-ui .btn.authorize svg { fill: #5eead4 !important; }
+    .swagger-ui .btn {
+      background: #1e293b !important;
+      border-color: rgba(148,163,184,.28) !important;
+      color: #e2e8f0 !important;
+      box-shadow: none !important;
+    }
+    .swagger-ui .btn.execute {
+      background: #0f766e !important;
+      border-color: #0f766e !important;
+      color: #fff !important;
+    }
+    .swagger-ui .btn.cancel {
+      border-color: #f87171 !important;
+      color: #fca5a5 !important;
+      background: transparent !important;
+    }
+    .swagger-ui select,
+    .swagger-ui input[type=text],
+    .swagger-ui input[type=password],
+    .swagger-ui input[type=search],
+    .swagger-ui input[type=email],
+    .swagger-ui input[type=file],
+    .swagger-ui textarea,
+    .swagger-ui .parameters-col_description input {
+      background: #0b1220 !important;
+      color: #f1f5f9 !important;
+      border: 1px solid rgba(148,163,184,.35) !important;
+      border-radius: 8px;
+      caret-color: #f1f5f9;
+    }
+    .swagger-ui .opblock-tag {
+      border-bottom: 1px solid rgba(148,163,184,.16) !important;
+      color: #f8fafc !important;
+    }
+    .swagger-ui .opblock-tag small { color: #94a3b8 !important; }
+    .swagger-ui .opblock-tag svg { fill: #cbd5e1 !important; }
+    .swagger-ui .expand-operation svg { fill: #cbd5e1 !important; }
+    .swagger-ui .opblock {
+      background: #111827 !important;
+      border: 1px solid rgba(148,163,184,.2) !important;
+      border-radius: 10px;
+      box-shadow: none !important;
+      margin: 0 0 0.65rem;
+    }
+    .swagger-ui .opblock .opblock-summary { border: 0 !important; }
+    .swagger-ui .opblock .opblock-summary-method {
+      border-radius: 6px;
+      min-width: 72px;
+      color: #fff !important;
+    }
+    .swagger-ui .opblock.opblock-get { background: rgba(59,130,246,.12) !important; border-color: rgba(59,130,246,.4) !important; }
+    .swagger-ui .opblock.opblock-post { background: rgba(16,185,129,.12) !important; border-color: rgba(16,185,129,.4) !important; }
+    .swagger-ui .opblock.opblock-put { background: rgba(245,158,11,.12) !important; border-color: rgba(245,158,11,.4) !important; }
+    .swagger-ui .opblock.opblock-delete { background: rgba(239,68,68,.12) !important; border-color: rgba(239,68,68,.4) !important; }
+    .swagger-ui .opblock.opblock-patch { background: rgba(168,85,247,.12) !important; border-color: rgba(168,85,247,.4) !important; }
+    .swagger-ui .opblock .opblock-section-header {
+      background: rgba(15,23,42,.85) !important;
+      border-color: rgba(148,163,184,.12) !important;
+      box-shadow: none !important;
+      color: #e2e8f0 !important;
+    }
+    .swagger-ui .opblock .opblock-section-header h4,
+    .swagger-ui .opblock .opblock-section-header label {
+      color: #e2e8f0 !important;
+    }
+    .swagger-ui .opblock-body pre.microlight,
+    .swagger-ui .highlight-code,
+    .swagger-ui .microlight {
+      background: #020617 !important;
+      color: #e2e8f0 !important;
+      border-radius: 8px;
+    }
+    .swagger-ui .responses-inner h4,
+    .swagger-ui .responses-inner h5,
+    .swagger-ui .response-control-media-type__title,
+    .swagger-ui .response-control-media-type__accept-message {
+      color: #e2e8f0 !important;
+    }
+    .swagger-ui .response-col_links { color: #94a3b8 !important; }
+    .swagger-ui .model-box,
+    .swagger-ui section.models {
+      background: #111827 !important;
+      border: 1px solid rgba(148,163,184,.2) !important;
+      border-radius: 10px;
+    }
+    .swagger-ui section.models h4,
+    .swagger-ui section.models.is-open h4 {
+      border-color: rgba(148,163,184,.16) !important;
+      color: #f1f5f9 !important;
+    }
+    .swagger-ui .dialog-ux .modal-ux {
+      background: #0f172a !important;
+      border: 1px solid rgba(148,163,184,.28) !important;
+      color: #e2e8f0 !important;
+      border-radius: 12px;
+    }
+    .swagger-ui .dialog-ux .modal-ux-header {
+      border-bottom: 1px solid rgba(148,163,184,.16) !important;
+    }
+    .swagger-ui .dialog-ux .modal-ux-header h3,
+    .swagger-ui .dialog-ux .modal-ux-content h4,
+    .swagger-ui .dialog-ux .modal-ux-content p,
+    .swagger-ui .dialog-ux label,
+    .swagger-ui .auth-container,
+    .swagger-ui .auth-container h4,
+    .swagger-ui .auth-container p,
+    .swagger-ui .auth-container label,
+    .swagger-ui .auth-container code {
+      color: #e2e8f0 !important;
+    }
+    .swagger-ui .wrapper { max-width: 1180px; }
+    .swagger-ui .filter .operation-filter-input,
+    .swagger-ui .filter-container .operation-filter-input {
+      background: #0b1220 !important;
+      border: 1px solid rgba(148,163,184,.35) !important;
+      color: #f1f5f9 !important;
+      border-radius: 8px;
+    }
+    .swagger-ui .copy-to-clipboard button { background: #1e293b !important; }
+    .swagger-ui .arrow { fill: #cbd5e1 !important; }
+  </style>
 </head>
 <body>
   <div id="swagger-ui"></div>
@@ -392,6 +583,11 @@ export function swaggerUiHtml(specUrl = "/api/openapi.json") {
       dom_id: "#swagger-ui",
       deepLinking: true,
       persistAuthorization: true,
+      docExpansion: "list",
+      defaultModelsExpandDepth: -1,
+      displayRequestDuration: true,
+      tryItOutEnabled: true,
+      filter: true,
     });
   </script>
 </body>

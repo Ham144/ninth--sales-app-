@@ -97,7 +97,7 @@ const FALLBACK_CATALOG = [
     description:
       "SalesOrderAutoPostingShip — posting + ship SO. Tester hanya GET.",
     navOp: "SalesOrderAutoPostingShip",
-    credentialKey: "SOAP_WSNAV",
+    credentialKey: "SOAP_WSNAV_JE",
     writes: true,
     tester: "get",
   },
@@ -106,7 +106,7 @@ const FALLBACK_CATALOG = [
     title: "Jurnal kas masuk",
     description: "CreateCashRcptJournal — pelunasan SI. Tester hanya GET.",
     navOp: "CreateCashRcptJournal",
-    credentialKey: "SOAP_WSNAV",
+    credentialKey: "SOAP_WSNAV_JE",
     writes: true,
     tester: "get",
   },
@@ -115,7 +115,7 @@ const FALLBACK_CATALOG = [
     title: "Stok banyak item",
     description: "GetInventoryByLocationMultiple — banyak SKU di satu lokasi.",
     navOp: "GetInventoryByLocationMultiple",
-    credentialKey: "SOAP_WSNAV",
+    credentialKey: "SOAP_WSNAV_JE",
     writes: false,
   },
   {
@@ -124,7 +124,7 @@ const FALLBACK_CATALOG = [
     description:
       "GetSalesShipmentLines — baca baris SS/… (bukan DocumentNo SO).",
     navOp: "GetSalesShipmentLines",
-    credentialKey: "SOAP_WSNAV",
+    credentialKey: "SOAP_WSNAV_JE",
     writes: false,
   },
   {
@@ -132,7 +132,7 @@ const FALLBACK_CATALOG = [
     title: "Undo shipment",
     description: "WsUndoShipment — batalkan satu baris SS/…. Tester hanya GET.",
     navOp: "WsUndoShipment",
-    credentialKey: "SOAP_WSNAV",
+    credentialKey: "SOAP_WSNAV_JE",
     writes: true,
     tester: "get",
   },
@@ -162,18 +162,21 @@ const emptyForm = {
   EMAIL_SECURE: false,
   EMAIL_USER: "",
   EMAIL_PASS: "",
-  SOAP_WSNAV_URL: "",
-  SOAP_WSNAV_USERNAME: "",
-  SOAP_WSNAV_PASSWORD: "",
+  SOAP_WSNAV_JE_URL: "",
+  SOAP_WSNAV_JE_USERNAME: "",
+  SOAP_WSNAV_JE_PASSWORD: "",
+  SOAP_WSNAV_BEZTRO_URL: "",
+  SOAP_WSNAV_BEZTRO_USERNAME: "",
+  SOAP_WSNAV_BEZTRO_PASSWORD: "",
 };
 
-for (const service of FALLBACK_CATALOG.filter((row) => row.credentialKey !== "SOAP_WSNAV")) {
+for (const service of FALLBACK_CATALOG.filter((row) => row.credentialKey !== "SOAP_WSNAV_JE")) {
   for (const field of PAGE_FIELDS) {
     emptyForm[`${service.credentialKey}_${field.suffix}`] = "";
   }
 }
 
-function ProbeFields({ serviceId, probeParams, setProbeParams }) {
+function ProbeFields({ serviceId, credentialKey, probeParams, setProbeParams }) {
   const set = (key) => (e) =>
     setProbeParams((prev) => ({ ...prev, [key]: e.target.value }));
 
@@ -271,7 +274,12 @@ function ProbeFields({ serviceId, probeParams, setProbeParams }) {
     );
   }
   if (serviceId === "SOAP_SHIP" || serviceId === "SOAP_CASH_RCPT") {
-    const key = serviceId === "SOAP_SHIP" ? "shipJson" : "cashJson";
+    const key =
+      serviceId === "SOAP_SHIP"
+        ? credentialKey === "SOAP_WSNAV_BEZTRO"
+          ? "shipBeztroJson"
+          : "shipJson"
+        : "cashJson";
     return (
       <div className="field">
         <label>
@@ -396,28 +404,52 @@ export default function KonfigurasiSoapPage() {
     lineNo: "10000",
     shipJson: JSON.stringify(
       {
-        header: {
-          documentNo: "TEST2612100001",
-          sellToCustNo: "112184",
-          shiptToCode: "",
-          orderDate: new Date().toISOString().slice(0, 10),
-          locationCode: "R_GLD_F",
-          dim1: "",
-          customerPriceGrp: "",
-          salespersonCode: "RIZKI",
-          sellToContact: "",
-          noSeries: "SO-RTL",
-          kodeInvoice: "INV0001",
-        },
+        sellToCustNo: "104260",
+        noSeries: "SO-JE",
+        locationCode: "MNG2_JUAL",
+        kodeInvoice: "INV-je-test-00001",
+        orderDate: "2026-12-10",
+        salespersonCode: "RIZKI",
+        shiptToCode: "",
+        dim1: "",
+        customerPriceGrp: "",
+        sellToContact: "",
         lines: [
           {
-            itemNo: "10EGKA",
-            qty: 1,
-            unitPrice: 525700,
-            lineDiscountAmount: "",
+            itemNo: "BL101PL",
+            qty: 2,
+            unitPrice: 0,
+            lineDiscountAmount: 0,
             promoCode: "",
-            uom: "",
-            catatan: "",
+            uom: "PCS",
+            catatan: "TEST",
+          },
+        ],
+      },
+      null,
+      2,
+    ),
+    shipBeztroJson: JSON.stringify(
+      {
+        sellToCustNo: "113285",
+        noSeries: "SO-MA",
+        locationCode: "R_PRMT",
+        kodeInvoice: "INV-test-0001",
+        orderDate: "2026-12-10",
+        salespersonCode: "APRIYANI",
+        shiptToCode: "",
+        dim1: "",
+        customerPriceGrp: "",
+        sellToContact: "",
+        lines: [
+          {
+            itemNo: "007PUNDI",
+            qty: 2,
+            unitPrice: 0,
+            lineDiscountAmount: 0,
+            promoCode: "",
+            uom: "PCS",
+            catatan: "TEST",
           },
         ],
       },
@@ -496,16 +528,18 @@ export default function KonfigurasiSoapPage() {
     }
   };
 
-  const onTestSoap = async (row) => {
+  const onTestSoap = async (row, credentialKeyOverride) => {
     if (!row) return;
     setTestingSoap(row.id);
     setSoapProbe(null);
     setMessage("");
     setError("");
     try {
-      const prefix = `${row.credentialKey}_`;
+      const credKey = credentialKeyOverride || row.credentialKey;
+      const prefix = `${credKey}_`;
       const res = await configApi.testSoap({
         service: row.id,
+        credentialKey: credKey,
         url: form[`${prefix}URL`],
         username: form[`${prefix}USERNAME`],
         password: form[`${prefix}PASSWORD`],
@@ -520,7 +554,9 @@ export default function KonfigurasiSoapPage() {
         lineNo: probeParams.lineNo,
         payloadJson:
           row.id === "SOAP_SHIP"
-            ? probeParams.shipJson
+            ? credKey === "SOAP_WSNAV_BEZTRO"
+              ? probeParams.shipBeztroJson
+              : probeParams.shipJson
             : row.id === "SOAP_CASH_RCPT"
               ? probeParams.cashJson
               : undefined,
@@ -550,28 +586,38 @@ export default function KonfigurasiSoapPage() {
   };
 
   if (loading) {
-    return <div className="panel">Memuat konfigurasi...</div>;
+    return <div className="dev-dark"><div className="panel">Memuat konfigurasi...</div></div>;
   }
 
-  const wsnavOps = catalog.filter((row) => row.credentialKey === "SOAP_WSNAV");
+  const wsnavOps = catalog.filter((row) => row.credentialKey === "SOAP_WSNAV_JE");
   const navServices = [
-    ...catalog.filter((row) => row.credentialKey !== "SOAP_WSNAV"),
+    ...catalog.filter((row) => row.credentialKey !== "SOAP_WSNAV_JE"),
     {
-      id: "SOAP_WSNAV",
-      title: "Codeunit WSNav (POS)",
+      id: "SOAP_WSNAV_JE",
+      title: "Codeunit WSNav (jual elektronik)",
       description:
-        "Satu kredensial (URL, username, password) untuk semua endpoint /api/v1/wsnav/* (inventory, ship, post-invoice, cash-receipt, shipment-lines, undo-shipment).",
-      credentialKey: "SOAP_WSNAV",
+        "Kredensial WSNav Jual Elektronik (URL, username, password) untuk semua endpoint /api/v1/wsnav-je/*.",
+      credentialKey: "SOAP_WSNAV_JE",
+    },
+    {
+      id: "SOAP_WSNAV_BEZTRO",
+      title: "Codeunit WSNav (beztro)",
+      description:
+        "Kredensial WSNav Beztro (URL, username, password) untuk semua endpoint /api/v1/wsnav-beztro/*.",
+      credentialKey: "SOAP_WSNAV_BEZTRO",
     },
   ];
   const selected = navServices.find((row) => row.id === selectedId) || navServices[0];
-  const ownCreds = selected && selected.credentialKey !== "SOAP_WSNAV";
+  const ownCreds =
+    selected &&
+    selected.credentialKey !== "SOAP_WSNAV_JE" &&
+    selected.credentialKey !== "SOAP_WSNAV_BEZTRO";
   const activeProbe = ownCreds
     ? selected
     : wsnavOps.find((row) => row.id === wsnavProbeId) || wsnavOps[0] || selected;
 
   return (
-    <div>
+    <div className="dev-dark">
       <header className="page-head">
         <p className="page-kicker">Integrasi</p>
         <h1>Konfigurasi</h1>
@@ -670,7 +716,7 @@ export default function KonfigurasiSoapPage() {
                   />
                 ) : (
                   <CredentialFields
-                    prefix="SOAP_WSNAV"
+                    prefix={selected.credentialKey}
                     fields={WSNAV_FIELDS}
                     form={form}
                     setField={setField}
@@ -717,13 +763,14 @@ export default function KonfigurasiSoapPage() {
                 <div className="soap-probe">
                   <ProbeFields
                     serviceId={activeProbe.id}
+                    credentialKey={selected.credentialKey}
                     probeParams={probeParams}
                     setProbeParams={setProbeParams}
                   />
                   <button
                     type="button"
                     className="btn secondary"
-                    onClick={() => onTestSoap(activeProbe)}
+                    onClick={() => onTestSoap(activeProbe, selected.credentialKey)}
                     disabled={Boolean(testingSoap)}
                   >
                     {testingSoap === activeProbe.id ? "Menguji…" : "Uji SOAP"}

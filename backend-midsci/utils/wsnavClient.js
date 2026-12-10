@@ -16,9 +16,9 @@ import {
 } from "./navSoapXml.js";
 
 export const SOAP_WSNAV_CONFIG_FIELDS = [
-  "SOAP_WSNAV_URL",
-  "SOAP_WSNAV_USERNAME",
-  "SOAP_WSNAV_PASSWORD",
+  "SOAP_WSNAV_JE_URL",
+  "SOAP_WSNAV_JE_USERNAME",
+  "SOAP_WSNAV_JE_PASSWORD",
 ];
 
 const asList = (value) => {
@@ -75,9 +75,16 @@ const findReturnValue = (node) => {
 export function parseWsnavBody(parsed) {
   const fault = parsed?.Envelope?.Body?.Fault;
   if (fault) {
-    const error = new Error(fault?.faultstring || "SOAP Fault tanpa pesan");
+    const rawMsg = fault?.faultstring?._ ?? unwrap(fault?.faultstring);
+    const msg =
+      typeof rawMsg === "string"
+        ? rawMsg
+        : rawMsg != null
+          ? JSON.stringify(rawMsg)
+          : "SOAP Fault tanpa pesan";
+    const error = new Error(msg);
     error.status = 502;
-    error.code = fault?.faultcode || null;
+    error.code = fault?.faultcode?._ ?? unwrap(fault?.faultcode) ?? null;
     throw error;
   }
   const body = parsed?.Envelope?.Body || {};
@@ -114,11 +121,16 @@ async function parseRawXml(raw) {
   });
 }
 
-export async function callWsnav({ org, operationKey, xml }) {
-  const missing = getMissingConfigFields(org, SOAP_WSNAV_CONFIG_FIELDS);
+export async function callWsnav({ org, operationKey, xml, credentialPrefix = "SOAP_WSNAV_JE" }) {
+  const fields = [
+    `${credentialPrefix}_URL`,
+    `${credentialPrefix}_USERNAME`,
+    `${credentialPrefix}_PASSWORD`,
+  ];
+  const missing = getMissingConfigFields(org, fields);
   if (missing.length) {
     const error = new Error(
-      "SOAP_WSNAV belum diisi (URL / USERNAME / PASSWORD) di Konfigurasi",
+      `${credentialPrefix} belum diisi (URL / USERNAME / PASSWORD) di Konfigurasi`,
     );
     error.status = 400;
     error.missingFields = missing;
@@ -127,18 +139,18 @@ export async function callWsnav({ org, operationKey, xml }) {
   const { statusCode, body: raw } = await ntlmExchange({
     method: "post",
     xml,
-    username: org.SOAP_WSNAV_USERNAME,
-    password: org.SOAP_WSNAV_PASSWORD,
-    url: org.SOAP_WSNAV_URL,
+    username: org[`${credentialPrefix}_USERNAME`],
+    password: org[`${credentialPrefix}_PASSWORD`],
+    url: org[`${credentialPrefix}_URL`],
     SOAPAction: defaultSoapAction(operationKey),
     timeoutMs: 30000,
   });
   if (!raw) {
     const hint =
       statusCode === 401
-        ? " — cek SOAP_WSNAV_USERNAME / SOAP_WSNAV_PASSWORD"
+        ? ` — cek ${credentialPrefix}_USERNAME / ${credentialPrefix}_PASSWORD`
         : statusCode === 404
-          ? " — cek SOAP_WSNAV_URL"
+          ? ` — cek ${credentialPrefix}_URL`
           : "";
     const error = new Error(
       `Response kosong dari NAV (HTTP ${statusCode ?? "unknown"}${hint})`,
@@ -271,18 +283,19 @@ export function mapInventoryPayload(body = {}) {
   return { items, locationCode };
 }
 
-export async function shipSalesOrder({ org, body }) {
+export async function shipSalesOrder({ org, body, credentialPrefix = "SOAP_WSNAV_JE" }) {
   const payload = mapShipPayload(body);
   const xml = buildSalesOrderAutoPostingShipXml(payload);
   const result = await callWsnav({
     org,
     operationKey: NAV_SOAP_OPERATIONS.SALES_ORDER_AUTO_POSTING_SHIP,
     xml,
+    credentialPrefix,
   });
   return { ...result, header: payload.header, lines: payload.lines };
 }
 
-export async function postInvoiceSalesOrder({ org, body = {} }) {
+export async function postInvoiceSalesOrder({ org, body = {}, credentialPrefix = "SOAP_WSNAV_JE" }) {
   const docNo = String(body.docNo || body.documentNo || body.salesOrderNo || "").trim();
   if (!docNo) {
     const error = new Error("Wajib: docNo (No. Sales Order SO/… hasil dari /wsnav/ship)");
@@ -294,33 +307,36 @@ export async function postInvoiceSalesOrder({ org, body = {} }) {
     org,
     operationKey: NAV_SOAP_OPERATIONS.WS_POST_INVOICE_SO,
     xml,
+    credentialPrefix,
   });
   return { ...result, docNo };
 }
 
-export async function createCashReceipt({ org, body }) {
+export async function createCashReceipt({ org, body, credentialPrefix = "SOAP_WSNAV_JE" }) {
   const payload = mapCashPayload(body);
   const xml = buildCreateCashRcptJournalXml(payload);
   const result = await callWsnav({
     org,
     operationKey: NAV_SOAP_OPERATIONS.CREATE_CASH_RCPT_JOURNAL,
     xml,
+    credentialPrefix,
   });
   return { ...result, payload };
 }
 
-export async function getInventoryMulti({ org, body }) {
+export async function getInventoryMulti({ org, body, credentialPrefix = "SOAP_WSNAV_JE" }) {
   const payload = mapInventoryPayload(body);
   const xml = buildGetInventoryByLocationMultipleXml(payload);
   const result = await callWsnav({
     org,
     operationKey: NAV_SOAP_OPERATIONS.GET_INVENTORY_BY_LOCATION_MULTIPLE,
     xml,
+    credentialPrefix,
   });
   return { ...result, locationCode: payload.locationCode };
 }
 
-export async function getShipmentLines({ org, shipmentNo }) {
+export async function getShipmentLines({ org, shipmentNo, credentialPrefix = "SOAP_WSNAV_JE" }) {
   const codDocNumber = String(shipmentNo || "").trim();
   if (!codDocNumber) {
     const error = new Error("shipmentNo wajib (No. Sales Shipment SS/…)");
@@ -332,6 +348,7 @@ export async function getShipmentLines({ org, shipmentNo }) {
     org,
     operationKey: NAV_SOAP_OPERATIONS.GET_SALES_SHIPMENT_LINES,
     xml,
+    credentialPrefix,
   });
   const lines = result.shipmentLines;
   return {
@@ -342,7 +359,7 @@ export async function getShipmentLines({ org, shipmentNo }) {
   };
 }
 
-export async function undoShipmentLine({ org, body }) {
+export async function undoShipmentLine({ org, body, credentialPrefix = "SOAP_WSNAV_JE" }) {
   const docNo = String(body.docNo || body.shipmentNo || "").trim();
   const lineNo = body.lineNo;
   if (!docNo || lineNo == null || lineNo === "") {
@@ -355,6 +372,7 @@ export async function undoShipmentLine({ org, body }) {
     org,
     operationKey: NAV_SOAP_OPERATIONS.WS_UNDO_SHIPMENT,
     xml,
+    credentialPrefix,
   });
   return { ...result, docNo, lineNo };
 }

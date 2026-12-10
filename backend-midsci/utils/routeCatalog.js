@@ -86,19 +86,45 @@ function authHint(middlewares) {
   return "";
 }
 
-const WSNAV_FLOW_ORDER = [
-  "/api/v1/wsnav",
-  "/api/v1/wsnav/inventory",
-  "/api/v1/wsnav/ship",
-  "/api/v1/wsnav/post-invoice",
-  "/api/v1/wsnav/cash-receipt",
-  "/api/v1/wsnav/shipment-lines",
-  "/api/v1/wsnav/undo-shipment",
+const WSNAV_SUFFIX_ORDER = [
+  "",
+  "/inventory",
+  "/ship",
+  "/post-invoice",
+  "/cash-receipt",
+  "/shipment-lines",
+  "/undo-shipment",
 ];
 
+const BEZTRO_SHIP_EXAMPLE = {
+  sellToCustNo: "113285",
+  noSeries: "SO-MA",
+  locationCode: "R_PRMT",
+  kodeInvoice: "INV-test-0001",
+  orderDate: "2026-12-10",
+  salespersonCode: "APRIYANI",
+  shiptToCode: "",
+  dim1: "",
+  customerPriceGrp: "",
+  sellToContact: "",
+  lines: [
+    {
+      itemNo: "007PUNDI",
+      qty: 2,
+      unitPrice: 0,
+      lineDiscountAmount: 0,
+      promoCode: "",
+      uom: "PCS",
+      catatan: "TEST",
+    },
+  ],
+};
+
 function wsnavRank(openapiPath) {
-  const idx = WSNAV_FLOW_ORDER.indexOf(openapiPath);
-  return idx === -1 ? 999 : idx;
+  const isBeztro = openapiPath.startsWith("/api/v1/wsnav-beztro");
+  const suffix = openapiPath.replace(/^\/api\/v1\/wsnav(?:-(?:je|beztro))?/, "");
+  const idx = WSNAV_SUFFIX_ORDER.indexOf(suffix);
+  return (isBeztro ? 100 : 0) + (idx === -1 ? 99 : idx);
 }
 
 export function openapiFromApp(app, { curated, autogen } = {}) {
@@ -113,7 +139,42 @@ export function openapiFromApp(app, { curated, autogen } = {}) {
     if (row.path === "/api/openapi.json" || row.path === "/api/docs" || row.path === "/api/postman.json") continue;
     const pathKey = row.openapiPath;
     const methodLower = row.method.toLowerCase();
-    const curatedOp = curated?.paths?.[pathKey]?.[methodLower];
+    const isJeWsnav = pathKey.startsWith("/api/v1/wsnav-je");
+    const isBeztroWsnav = pathKey.startsWith("/api/v1/wsnav-beztro");
+    const baseWsnavKey = isJeWsnav
+      ? pathKey.replace("/api/v1/wsnav-je", "/api/v1/wsnav")
+      : isBeztroWsnav
+        ? pathKey.replace("/api/v1/wsnav-beztro", "/api/v1/wsnav")
+        : pathKey;
+    const rawCuratedOp =
+      curated?.paths?.[pathKey]?.[methodLower] ||
+      ((isJeWsnav || isBeztroWsnav) ? curated?.paths?.[baseWsnavKey]?.[methodLower] : undefined);
+    const curatedOp =
+      rawCuratedOp && (isJeWsnav || isBeztroWsnav)
+        ? {
+            ...rawCuratedOp,
+            tags: [isBeztroWsnav ? "v1 / wsnav-beztro" : "v1 / wsnav-je"],
+            summary: rawCuratedOp.summary
+              ? `${rawCuratedOp.summary} [${isBeztroWsnav ? "Beztro" : "JE"}]`
+              : rawCuratedOp.summary,
+            ...(isBeztroWsnav &&
+            pathKey === "/api/v1/wsnav-beztro/ship" &&
+            rawCuratedOp.requestBody?.content?.["application/json"]
+              ? {
+                  requestBody: {
+                    ...rawCuratedOp.requestBody,
+                    content: {
+                      ...rawCuratedOp.requestBody.content,
+                      "application/json": {
+                        ...rawCuratedOp.requestBody.content["application/json"],
+                        example: BEZTRO_SHIP_EXAMPLE,
+                      },
+                    },
+                  },
+                }
+              : {}),
+          }
+        : rawCuratedOp;
     const autoOp = autogen?.paths?.[pathKey]?.[methodLower];
     const params = [...String(row.path).matchAll(/:([A-Za-z0-9_]+)/g)].map((match) => ({
       name: match[1],

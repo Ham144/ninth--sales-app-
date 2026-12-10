@@ -30,7 +30,7 @@ import organizationRoutes from "./routes/organization.route.js";
 import salesOrderNav from "./routes/SalesOrderNav.route.js";
 import inventoryRoutes from "./routes/inventory.route.js";
 import dimensionRoutes from "./routes/dimension.route.js";
-import wsnavRoutes from "./routes/wsnav.route.js";
+import wsnavRoutes, { createWsnavRouter } from "./routes/wsnav.route.js";
 import hubRoutes from "./routes/hub.route.js";
 import publicCatalogRoutes from "./routes/publicCatalog.route.js";
 import { createAppToolsRouter } from "./tools/routes/appTools.route.js";
@@ -141,7 +141,16 @@ app.use("/api/v1/sot/user", apiKeyAuth, userRoutes);
 app.use("/api/v1/sot/organization", apiKeyAuth, organizationRoutes);
 app.use("/api/v1/inventory", authenticate, inventoryRoutes);
 app.use("/api/v1/dimension", authenticate, dimensionRoutes);
-app.use("/api/v1/wsnav", authenticate, wsnavRoutes);
+app.use(
+  "/api/v1/wsnav-je",
+  authenticate,
+  createWsnavRouter({ credentialPrefix: "SOAP_WSNAV_JE", basePath: "/api/v1/wsnav-je" }),
+);
+app.use(
+  "/api/v1/wsnav-beztro",
+  authenticate,
+  createWsnavRouter({ credentialPrefix: "SOAP_WSNAV_BEZTRO", basePath: "/api/v1/wsnav-beztro" }),
+);
 // Katalog read-only untuk integrasi REST. Harga B2B dan angka stok tidak ikut.
 app.use("/api/v1/public", publicCatalogKeyAuth, publicCatalogRoutes);
 app.use("/api/v1/hub", hubRoutes);

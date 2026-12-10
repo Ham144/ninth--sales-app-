@@ -1554,4 +1554,171 @@ th {
 
   .blog-row-meta {
     width: 100%;
-  }}}
+  }
+}
+}
+
+/* ---- Developer dark console (SOAP config, keys, etc.) ---- */
+.dev-dark {
+  color: #e2e8f0;
+}
+
+.dev-dark .page-head h1 {
+  color: #f8fafc;
+}
+
+.dev-dark .page-kicker {
+  margin: 0;
+  font-size: 0.65rem;
+  font-weight: 600;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: rgba(45, 212, 191, 0.9);
+}
+
+.dev-dark .page-head p,
+.dev-dark .config-section-hint,
+.dev-dark .soap-desc,
+.dev-dark .soap-probe-note,
+.dev-dark .soap-xml-label,
+.dev-dark .field-hint,
+.dev-dark .check-row,
+.dev-dark .field label {
+  color: #94a3b8;
+}
+
+.dev-dark .panel,
+.dev-dark .soap-panel {
+  background: #111827;
+  border: 1px solid rgba(148, 163, 184, 0.16);
+  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.28);
+  color: #e2e8f0;
+}
+
+.dev-dark .config-section h2,
+.dev-dark .soap-panel-head strong {
+  color: #f8fafc;
+}
+
+.dev-dark .config-section label code,
+.dev-dark .config-section-hint code,
+.dev-dark .soap-panel-head code,
+.dev-dark .page-head code {
+  color: #5eead4;
+}
+
+.dev-dark .soap-nav {
+  background: #0b1220;
+  border-color: rgba(148, 163, 184, 0.18);
+}
+
+.dev-dark .soap-nav button {
+  color: #cbd5e1;
+}
+
+.dev-dark .soap-nav button:hover {
+  background: rgba(255, 255, 255, 0.06);
+  color: #f8fafc;
+}
+
+.dev-dark .soap-nav button.active {
+  background: rgba(15, 118, 110, 0.35);
+  color: #99f6e4;
+}
+
+.dev-dark .soap-tab {
+  background: #0b1220;
+  border-color: rgba(148, 163, 184, 0.2);
+  color: #94a3b8;
+}
+
+.dev-dark .soap-tab:hover,
+.dev-dark .soap-tab.active {
+  border-color: #2dd4bf;
+  color: #f8fafc;
+  background: rgba(15, 118, 110, 0.25);
+}
+
+.dev-dark .field input,
+.dev-dark .field select,
+.dev-dark .field textarea {
+  background: #0b1220;
+  border-color: rgba(148, 163, 184, 0.28);
+  color: #f1f5f9;
+  caret-color: #f1f5f9;
+}
+
+.dev-dark .field input::placeholder,
+.dev-dark .field textarea::placeholder {
+  color: #64748b;
+}
+
+.dev-dark .field input:focus,
+.dev-dark .field select:focus,
+.dev-dark .field textarea:focus {
+  outline: none;
+  border-color: rgba(45, 212, 191, 0.55);
+  box-shadow: 0 0 0 3px rgba(15, 118, 110, 0.25);
+}
+
+.dev-dark .btn {
+  background: #0f766e;
+  color: #fff;
+}
+
+.dev-dark .btn:hover {
+  background: #0d9488;
+}
+
+.dev-dark .btn.secondary {
+  background: transparent;
+  color: #e2e8f0;
+  border: 1px solid rgba(148, 163, 184, 0.28);
+}
+
+.dev-dark .btn.secondary:hover {
+  background: rgba(255, 255, 255, 0.06);
+  border-color: rgba(45, 212, 191, 0.45);
+}
+
+.dev-dark .btn.ghost {
+  color: #94a3b8;
+  border-color: rgba(148, 163, 184, 0.28);
+}
+
+.dev-dark .btn.ghost:hover {
+  color: #f8fafc;
+  background: rgba(255, 255, 255, 0.06);
+  border-color: rgba(45, 212, 191, 0.45);
+}
+
+.dev-dark .alert {
+  border-radius: 0.75rem;
+  border: 1px solid rgba(148, 163, 184, 0.2);
+  background: #111827;
+  padding: 0.75rem 0.9rem;
+}
+
+.dev-dark .alert.error {
+  border-color: rgba(248, 113, 113, 0.35);
+  background: rgba(127, 29, 29, 0.25);
+  color: #fecaca;
+}
+
+.dev-dark .alert.ok {
+  border-color: rgba(45, 212, 191, 0.35);
+  background: rgba(15, 118, 110, 0.2);
+  color: #99f6e4;
+}
+
+.dev-dark .soap-xml {
+  background: #020617;
+  border: 1px solid rgba(148, 163, 184, 0.16);
+  color: #e2e8f0;
+}
+
+.dev-dark .chip {
+  background: #0b1220;
+  border-color: rgba(148, 163, 184, 0.2);
+  color: #94a3b8;
+}

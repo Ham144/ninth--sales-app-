@@ -2218,7 +2218,7 @@
         }
       }
     },
-    "/api/v1/wsnav/": {
+    "/api/v1/wsnav-je/": {
       "get": {
         "description": "",
         "responses": {
@@ -2228,7 +2228,7 @@
         }
       }
     },
-    "/api/v1/wsnav/ship": {
+    "/api/v1/wsnav-je/ship": {
       "post": {
         "description": "",
         "responses": {
@@ -2238,7 +2238,7 @@
         }
       }
     },
-    "/api/v1/wsnav/post-invoice": {
+    "/api/v1/wsnav-je/post-invoice": {
       "post": {
         "description": "",
         "responses": {
@@ -2248,7 +2248,7 @@
         }
       }
     },
-    "/api/v1/wsnav/cash-receipt": {
+    "/api/v1/wsnav-je/cash-receipt": {
       "post": {
         "description": "",
         "responses": {
@@ -2258,7 +2258,7 @@
         }
       }
     },
-    "/api/v1/wsnav/inventory": {
+    "/api/v1/wsnav-je/inventory": {
       "post": {
         "description": "",
         "responses": {
@@ -2268,7 +2268,7 @@
         }
       }
     },
-    "/api/v1/wsnav/shipment-lines": {
+    "/api/v1/wsnav-je/shipment-lines": {
       "post": {
         "description": "",
         "responses": {
@@ -2278,7 +2278,77 @@
         }
       }
     },
-    "/api/v1/wsnav/undo-shipment": {
+    "/api/v1/wsnav-je/undo-shipment": {
+      "post": {
+        "description": "",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/v1/wsnav-beztro/": {
+      "get": {
+        "description": "",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/wsnav-beztro/ship": {
+      "post": {
+        "description": "",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/v1/wsnav-beztro/post-invoice": {
+      "post": {
+        "description": "",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/v1/wsnav-beztro/cash-receipt": {
+      "post": {
+        "description": "",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/v1/wsnav-beztro/inventory": {
+      "post": {
+        "description": "",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/v1/wsnav-beztro/shipment-lines": {
+      "post": {
+        "description": "",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/v1/wsnav-beztro/undo-shipment": {
       "post": {
         "description": "",
         "responses": {

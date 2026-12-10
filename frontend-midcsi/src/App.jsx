@@ -23,6 +23,7 @@ function RequireAuth({ user, children }) {
 
 function RouteView({ path, user }) {
   if (path.startsWith("/login")) return <LoginPage />;
+  if (path === "/" || path === "") return null;
   if (path.startsWith("/konfigurasi-soap") || path.startsWith("/config")) {
     return (
       <RequireAuth user={user}>
@@ -42,6 +43,10 @@ export default function App() {
   const user = useAuthStore((s) => s.user);
   const setSession = useAuthStore((s) => s.setSession);
   const clearSession = useAuthStore((s) => s.clearSession);
+
+  useEffect(() => {
+    if (path === "/" || path === "") navigate("/integrasi/api");
+  }, [path]);
 
   useEffect(() => {
     if (path.startsWith("/login")) return undefined;

@@ -1,4 +1,4 @@
-/** Super POS WSNav XML. Namespaces must match NAV codeunit/xmlports. */
+/** WSNav XML builders. Namespaces must match NAV codeunit/xmlports. */
 
 export const NAV_CODEUNIT_NS = "urn:microsoft-dynamics-schemas/codeunit/WSNav";
 

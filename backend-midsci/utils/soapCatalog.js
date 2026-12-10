@@ -2,8 +2,8 @@ import { NAV_CODEUNIT_NS, NAV_SOAP_OPERATIONS, defaultSoapAction } from "./navSo
 
 const PAGE_FIELDS = ["URL", "USERNAME", "PASSWORD", "SOAPACTION", "XMLNS"];
 
-/** Kredensial bersama codeunit WSNav Super POS. SOAPAction/XMLNS dari kode, bukan org. */
-export const SOAP_WSNAV_CREDENTIAL_KEY = "SOAP_WSNAV";
+/** Kredensial bersama codeunit WSNav. SOAPAction/XMLNS dari kode, bukan org. */
+export const SOAP_WSNAV_CREDENTIAL_KEY = "SOAP_WSNAV_JE";
 
 export const SOAP_CATALOG = [
   {
