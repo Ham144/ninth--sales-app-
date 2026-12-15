@@ -2238,6 +2238,16 @@
         }
       }
     },
+    "/api/v1/wsnav-je/ship-by-type": {
+      "post": {
+        "description": "",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
     "/api/v1/wsnav-je/post-invoice": {
       "post": {
         "description": "",
@@ -2299,6 +2309,16 @@
       }
     },
     "/api/v1/wsnav-beztro/ship": {
+      "post": {
+        "description": "",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/v1/wsnav-beztro/ship-by-type": {
       "post": {
         "description": "",
         "responses": {

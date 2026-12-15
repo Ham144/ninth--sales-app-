@@ -7,6 +7,7 @@ import {
   getShipmentLines,
   postInvoiceSalesOrder,
   shipSalesOrder,
+  shipSalesOrderByType,
   undoShipmentLine,
 } from "../utils/wsnavClient.js";
 
@@ -55,6 +56,12 @@ export function createWsnavRouter({
 
   router.post("/ship", (req, res) =>
     withOrg(req, res, (org) => shipSalesOrder({ org, body: req.body || {}, credentialPrefix })),
+  );
+
+  router.post("/ship-by-type", (req, res) =>
+    withOrg(req, res, (org) =>
+      shipSalesOrderByType({ org, body: req.body || {}, credentialPrefix }),
+    ),
   );
 
   router.post("/post-invoice", (req, res) =>

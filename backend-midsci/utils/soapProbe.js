@@ -7,12 +7,13 @@ import {
   buildCreateCashRcptJournalXml,
   buildGetInventoryByLocationMultipleXml,
   buildGetSalesShipmentLinesXml,
+  buildSalesOrderAutoPostingShipByTypeXml,
   buildSalesOrderAutoPostingShipXml,
   buildWsPostInvoiceSOXml,
   buildWsUndoShipmentXml,
   defaultSoapAction,
 } from "./navSoapXml.js";
-import { mapCashPayload, mapShipPayload } from "./wsnavClient.js";
+import { mapCashPayload, mapShipByTypePayload, mapShipPayload } from "./wsnavClient.js";
 import { ntlmExchange } from "./soap-util.js";
 
 const MAX_XML = 20000;
@@ -49,6 +50,7 @@ export const SOAP_PROBES = {
   SOAP_ITEM_DIMENSION: { mode: "itemDimension" },
   SOAP_TRANSACTION: { mode: "get" },
   SOAP_SHIP: { mode: "ship" },
+  SOAP_SHIP_BY_TYPE: { mode: "shipByType" },
   SOAP_POST_INVOICE: { mode: "postInvoice" },
   SOAP_CASH_RCPT: { mode: "cashRcpt" },
   SOAP_UNDO_SHIPMENT: { mode: "undoShipment" },
@@ -224,6 +226,19 @@ export async function runSoapProbe(org, body = {}) {
     }
     requestXml = buildSalesOrderAutoPostingShipXml(mapShipPayload(payload));
     note = "SalesOrderAutoPostingShip — mengirim SOAP POST ke NAV.";
+  } else if (probe.mode === "shipByType") {
+    let payload = body;
+    if (typeof body.payloadJson === "string" && body.payloadJson.trim()) {
+      try {
+        payload = JSON.parse(body.payloadJson);
+      } catch {
+        const error = new Error("payloadJson tidak valid untuk SOAP_SHIP_BY_TYPE");
+        error.status = 400;
+        throw error;
+      }
+    }
+    requestXml = buildSalesOrderAutoPostingShipByTypeXml(mapShipByTypePayload(payload));
+    note = "SalesOrderAutoPostingShipByType — mengirim SOAP POST ke NAV (x50038).";
   } else if (probe.mode === "postInvoice") {
     const docNo = String(body.docNo || body.documentNo || "").trim();
     if (!docNo) {

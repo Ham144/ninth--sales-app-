@@ -105,6 +105,17 @@ export const SOAP_CATALOG = [
     tester: "get",
   },
   {
+    id: "SOAP_SHIP_BY_TYPE",
+    title: "Ship sales order by type",
+    description:
+      "SalesOrderAutoPostingShipByType — xmlport x50038, tiap baris punya Type. LineNo dari caller (tidak di-auto). Error NAV diteruskan apa adanya.",
+    navOp: NAV_SOAP_OPERATIONS.SALES_ORDER_AUTO_POSTING_SHIP_BY_TYPE,
+    credentialKey: SOAP_WSNAV_CREDENTIAL_KEY,
+    fields: [],
+    writes: true,
+    tester: "post",
+  },
+  {
     id: "SOAP_POST_INVOICE",
     title: "Post sales invoice",
     description:

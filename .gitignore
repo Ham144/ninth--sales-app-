@@ -2,8 +2,10 @@
 python/**/.venv/
 python/**/__pycache__/
 python/**/.pytest_cache/
-# Project lain: git@github.com:Ham144/NexusCore.git
-# MIDCSI di repo ini hanya salah satu tool HTTP-nya.
+# Project lain: git@github.com:Ham144/NexusCore.git (clone lokal: /home/ham/csi/NexusCore)
+# Folder di bawah ini symlink ke checkout itu — jangan di-commit ke Hub.
+/backend-nexuscore
+/frontend-nexuscore
 /backend-nexuscore/
 /frontend-nexuscore/
 ai-service/.venv/

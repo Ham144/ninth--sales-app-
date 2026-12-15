@@ -6,6 +6,7 @@ import {
   buildCreateCashRcptJournalXml,
   buildGetInventoryByLocationMultipleXml,
   buildGetSalesShipmentLinesXml,
+  buildSalesOrderAutoPostingShipByTypeXml,
   buildSalesOrderAutoPostingShipXml,
   buildWsPostInvoiceSOXml,
   buildWsUndoShipmentXml,
@@ -289,6 +290,58 @@ export async function shipSalesOrder({ org, body, credentialPrefix = "SOAP_WSNAV
   const result = await callWsnav({
     org,
     operationKey: NAV_SOAP_OPERATIONS.SALES_ORDER_AUTO_POSTING_SHIP,
+    xml,
+    credentialPrefix,
+  });
+  return { ...result, header: payload.header, lines: payload.lines };
+}
+
+/** Bus/driver only: no auto LineNo, no inventing empty header values, no required-field gate. NAV errors bubble. */
+export function mapShipByTypePayload(body = {}) {
+  const headerIn = body.header || body;
+  const linesIn = Array.isArray(body.lines) ? body.lines : [];
+  const documentNo = String(headerIn.documentNo ?? "").trim();
+  const kodeInvoice = String(
+    headerIn.kodeInvoice ?? headerIn.extDoc ?? "",
+  ).trim();
+  const header = {
+    documentNo,
+    sellToCustNo: String(headerIn.sellToCustNo ?? "").trim(),
+    shiptToCode: String(headerIn.shiptToCode ?? ""),
+    orderDate: String(headerIn.orderDate ?? ""),
+    locationCode: String(headerIn.locationCode ?? ""),
+    dim1: String(headerIn.dim1 ?? ""),
+    customerPriceGrp: String(headerIn.customerPriceGrp ?? ""),
+    salespersonCode: String(headerIn.salespersonCode ?? headerIn.spg ?? ""),
+    sellToContact: String(headerIn.sellToContact ?? ""),
+    noSeries: String(headerIn.noSeries ?? "").trim(),
+    kodeInvoice,
+  };
+  const lines = linesIn.map((line) => ({
+    documentNo: String(line.documentNo ?? documentNo),
+    lineNo: line.lineNo ?? "",
+    type: line.type ?? line.Type ?? "",
+    itemNo: line.itemNo || line.sku || line.No || "",
+    qty: line.qty ?? line.Qty ?? "",
+    unitPrice: line.unitPrice ?? line.RpHargaDasar ?? "",
+    lineDiscountAmount: line.lineDiscountAmount ?? "",
+    promoCode: line.promoCode || "",
+    uom: line.uom || line.UoM || "",
+    catatan: line.catatan || "",
+  }));
+  return { header, lines };
+}
+
+export async function shipSalesOrderByType({
+  org,
+  body,
+  credentialPrefix = "SOAP_WSNAV_JE",
+}) {
+  const payload = mapShipByTypePayload(body);
+  const xml = buildSalesOrderAutoPostingShipByTypeXml(payload);
+  const result = await callWsnav({
+    org,
+    operationKey: NAV_SOAP_OPERATIONS.SALES_ORDER_AUTO_POSTING_SHIP_BY_TYPE,
     xml,
     credentialPrefix,
   });

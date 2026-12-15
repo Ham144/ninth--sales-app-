@@ -18,6 +18,7 @@ test("WSNav memakai satu kredensial SOAP_WSNAV_JE", () => {
     wsnav.map((row) => row.id),
     [
       "SOAP_SHIP",
+      "SOAP_SHIP_BY_TYPE",
       "SOAP_POST_INVOICE",
       "SOAP_CASH_RCPT",
       "SOAP_INVENTORY_MULTI",
@@ -30,4 +31,6 @@ test("WSNav memakai satu kredensial SOAP_WSNAV_JE", () => {
   }
   const published = publicSoapCatalog().find((row) => row.id === "SOAP_SHIP");
   assert.match(published.soapAction, /SalesOrderAutoPostingShip$/);
+  const byType = publicSoapCatalog().find((row) => row.id === "SOAP_SHIP_BY_TYPE");
+  assert.match(byType.soapAction, /SalesOrderAutoPostingShipByType$/);
 });

@@ -4,6 +4,7 @@ import {
   activeShipmentLines,
   mapCashPayload,
   mapInventoryPayload,
+  mapShipByTypePayload,
   mapShipPayload,
   parseWsnavBody,
 } from "./wsnavClient.js";
@@ -21,6 +22,26 @@ test("mapShipPayload OrderDate YYYY-MM-DD dan lineNo 1000", () => {
   assert.equal(mapped.header.kodeInvoice, "INV-1");
   assert.equal(mapped.lines[0].lineNo, 1000);
   assert.equal(mapped.lines[0].unitPrice, 500);
+});
+
+test("mapShipByTypePayload tidak auto LineNo / OrderDate", () => {
+  const mapped = mapShipByTypePayload({
+    documentNo: "CBD123",
+    sellToCustNo: "100030",
+    noSeries: "SO-PLUIT",
+    orderDate: "",
+    locationCode: "",
+    lines: [
+      { lineNo: 1, type: 1, itemNo: "621.005", qty: 1, unitPrice: 30000 },
+      { lineNo: 1000, type: 2, itemNo: "AN10R200MT", qty: 1, unitPrice: 1500000 },
+    ],
+  });
+  assert.equal(mapped.header.orderDate, "");
+  assert.equal(mapped.header.locationCode, "");
+  assert.equal(mapped.lines[0].lineNo, 1);
+  assert.equal(mapped.lines[0].type, 1);
+  assert.equal(mapped.lines[1].lineNo, 1000);
+  assert.equal(mapped.lines[1].type, 2);
 });
 
 test("mapCashPayload PostingDate DD-MM-YYYY", () => {

@@ -90,6 +90,7 @@ const WSNAV_SUFFIX_ORDER = [
   "",
   "/inventory",
   "/ship",
+  "/ship-by-type",
   "/post-invoice",
   "/cash-receipt",
   "/shipment-lines",
@@ -116,6 +117,46 @@ const BEZTRO_SHIP_EXAMPLE = {
       promoCode: "",
       uom: "PCS",
       catatan: "TEST",
+    },
+  ],
+};
+
+const BEZTRO_SHIP_BY_TYPE_EXAMPLE = {
+  documentNo: "CBD123",
+  sellToCustNo: "100030",
+  noSeries: "SO-PLUIT",
+  kodeInvoice: "",
+  orderDate: "",
+  locationCode: "",
+  salespersonCode: "",
+  shiptToCode: "",
+  dim1: "",
+  customerPriceGrp: "",
+  sellToContact: "",
+  lines: [
+    {
+      documentNo: "CBD123",
+      lineNo: 1,
+      type: 1,
+      itemNo: "621.005",
+      qty: 1,
+      unitPrice: 30000.0,
+      lineDiscountAmount: 0.0,
+      promoCode: "",
+      uom: "",
+      catatan: "",
+    },
+    {
+      documentNo: "CBD123",
+      lineNo: 1000,
+      type: 2,
+      itemNo: "AN10R200MT",
+      qty: 1,
+      unitPrice: 1500000.0,
+      lineDiscountAmount: 0.0,
+      promoCode: "",
+      uom: "",
+      catatan: "",
     },
   ],
 };
@@ -168,6 +209,22 @@ export function openapiFromApp(app, { curated, autogen } = {}) {
                       "application/json": {
                         ...rawCuratedOp.requestBody.content["application/json"],
                         example: BEZTRO_SHIP_EXAMPLE,
+                      },
+                    },
+                  },
+                }
+              : {}),
+            ...(isBeztroWsnav &&
+            pathKey === "/api/v1/wsnav-beztro/ship-by-type" &&
+            rawCuratedOp.requestBody?.content?.["application/json"]
+              ? {
+                  requestBody: {
+                    ...rawCuratedOp.requestBody,
+                    content: {
+                      ...rawCuratedOp.requestBody.content,
+                      "application/json": {
+                        ...rawCuratedOp.requestBody.content["application/json"],
+                        example: BEZTRO_SHIP_BY_TYPE_EXAMPLE,
                       },
                     },
                   },

@@ -2,16 +2,19 @@
 
 Rangka model + tool HTTP + Qdrant. Bukan repo MIDCSI. Staff RAG; tidak ada channel toko/WhatsApp.
 
-Remote yang dituju: `git@github.com:Ham144/NexusCore.git` (push hanya jika diminta).
+Remote: `git@github.com:Ham144/NexusCore.git`  
+Checkout lokal: `/home/ham/csi/NexusCore`  
+Di Hub, `backend-nexuscore/` dan `frontend-nexuscore/` adalah **symlink** ke checkout itu (diabaikan git Hub).
 
-## Isi yang ikut repo NexusCore
+## Isi repo NexusCore
 
 - `backend-nexuscore/` — FastAPI: login LDAP, sesi, Knowledge (Postgres `DATABASE_URL`), plus `/health`, `/v1/turn/stream`
 - `frontend-nexuscore/` — UI chat staf
 - `infra/qdrant/`
-- `scripts/start-qdrant.sh`, `scripts/deploy_ai.sh`, `scripts/check-ai.mjs`
+- `scripts/start-qdrant.sh`, `scripts/deploy_ai.sh`, `scripts/check-ai.mjs`, `scripts/assert-isolation.sh`
 - `data/qdrant/` dan `backend-nexuscore/data/` tidak di-git
 
+Kerja NexusCore: `cd /home/ham/csi/NexusCore` lalu commit/push ke remote di atas.  
 Pintu staf (login, sesi, Knowledge) hidup di pohon NexusCore. MIDCSI hanya dipanggil sebagai HTTP tool (`backend-midsci/tools/`).
 
 ## Env dua host

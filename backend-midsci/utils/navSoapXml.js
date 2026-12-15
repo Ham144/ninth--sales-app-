@@ -4,6 +4,7 @@ export const NAV_CODEUNIT_NS = "urn:microsoft-dynamics-schemas/codeunit/WSNav";
 
 export const NAV_XMLPORTS = {
   salesHeader: "urn:microsoft-dynamics-nav/xmlports/x50032",
+  salesHeaderByType: "urn:microsoft-dynamics-nav/xmlports/x50038",
   salesShipmentLines: "urn:microsoft-dynamics-nav/xmlports/x50031",
   inventoryPerLocation: "urn:microsoft-dynamics-nav/xmlports/x50033",
   paymentJournal: "urn:microsoft-dynamics-nav/xmlports/x50035",
@@ -11,6 +12,7 @@ export const NAV_XMLPORTS = {
 
 export const NAV_SOAP_OPERATIONS = {
   SALES_ORDER_AUTO_POSTING_SHIP: "SalesOrderAutoPostingShip",
+  SALES_ORDER_AUTO_POSTING_SHIP_BY_TYPE: "SalesOrderAutoPostingShipByType",
   WS_POST_INVOICE_SO: "WsPostInvoiceSO",
   GET_SALES_SHIPMENT_LINES: "GetSalesShipmentLines",
   WS_UNDO_SHIPMENT: "WsUndoShipment",
@@ -105,6 +107,47 @@ export const buildSalesOrderAutoPostingShipXml = ({ header = {}, lines = [] } = 
         </SalesOrderAutoPostingShip>`);
 };
 
+export const buildSalesOrderAutoPostingShipByTypeXml = ({
+  header = {},
+  lines = [],
+} = {}) => {
+  const salesLines = lines
+    .map(
+      (line) => `<SalesLine>
+            ${xmlField("DocumentNo", line.documentNo)}
+            ${xmlField("LineNo", line.lineNo)}
+            ${xmlField("Type", line.type)}
+            ${xmlField("ItemNo", line.itemNo)}
+            ${xmlField("Qty", line.qty)}
+            ${xmlField("UnitPrice", line.unitPrice)}
+            ${xmlField("LineDiscountAmount", line.lineDiscountAmount)}
+            ${xmlField("PromoCode", line.promoCode)}
+            ${xmlField("UoM", line.uom)}
+            ${xmlField("Catatan", line.catatan)}
+          </SalesLine>`,
+    )
+    .join("");
+
+  return wrapEnvelope(`        <SalesOrderAutoPostingShipByType xmlns="${NAV_CODEUNIT_NS}">
+            <xML_SalesAuto>
+                <SalesHeader xmlns="${NAV_XMLPORTS.salesHeaderByType}">
+                    ${xmlField("DocumentNo", header.documentNo)}
+                    ${xmlField("SellToCustNo", header.sellToCustNo)}
+                    ${xmlField("ShiptToCode", header.shiptToCode)}
+                    ${xmlField("OrderDate", header.orderDate)}
+                    ${xmlField("LocationCode", header.locationCode)}
+                    ${xmlField("Dim1", header.dim1)}
+                    ${xmlField("CustomerPriceGrp", header.customerPriceGrp)}
+                    ${xmlField("SalespersonCode", header.salespersonCode)}
+                    ${xmlField("SellToContact", header.sellToContact)}
+                    ${xmlField("NoSeries", header.noSeries)}
+                    ${xmlField("ExtDoc", header.kodeInvoice)}
+                    ${salesLines}
+                </SalesHeader>
+            </xML_SalesAuto>
+        </SalesOrderAutoPostingShipByType>`);
+};
+
 export const buildGetSalesShipmentLinesXml = ({ codDocNumber } = {}) =>
   wrapEnvelope(`        <GetSalesShipmentLines xmlns="${NAV_CODEUNIT_NS}">
             <xML_SSL>
@@ -185,6 +228,8 @@ export const buildSoapXml = (operationKey, payload = {}) => {
   switch (operationKey) {
     case NAV_SOAP_OPERATIONS.SALES_ORDER_AUTO_POSTING_SHIP:
       return buildSalesOrderAutoPostingShipXml(payload);
+    case NAV_SOAP_OPERATIONS.SALES_ORDER_AUTO_POSTING_SHIP_BY_TYPE:
+      return buildSalesOrderAutoPostingShipByTypeXml(payload);
     case NAV_SOAP_OPERATIONS.WS_POST_INVOICE_SO:
       return buildWsPostInvoiceSOXml(payload);
     case NAV_SOAP_OPERATIONS.GET_SALES_SHIPMENT_LINES:

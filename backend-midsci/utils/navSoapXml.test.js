@@ -7,6 +7,7 @@ import {
   buildCreateCashRcptJournalXml,
   buildGetInventoryByLocationMultipleXml,
   buildGetSalesShipmentLinesXml,
+  buildSalesOrderAutoPostingShipByTypeXml,
   buildSalesOrderAutoPostingShipXml,
   buildSoapXml,
   buildWsPostInvoiceSOXml,
@@ -53,6 +54,46 @@ test("SalesOrderAutoPostingShip memakai x50032 dan ExtDoc", () => {
   assert.match(xml, /<ExtDoc>INV-1<\/ExtDoc>/);
   assert.match(xml, /<OrderDate>2026-12-09<\/OrderDate>/);
   assert.match(xml, /<ItemNo>SKU1<\/ItemNo>/);
+});
+
+test("SalesOrderAutoPostingShipByType memakai x50038 dan Type", () => {
+  const xml = buildSalesOrderAutoPostingShipByTypeXml({
+    header: {
+      documentNo: "CBD123",
+      sellToCustNo: "100030",
+      orderDate: "",
+      locationCode: "",
+      noSeries: "SO-PLUIT",
+      kodeInvoice: "",
+    },
+    lines: [
+      {
+        documentNo: "CBD123",
+        lineNo: 1,
+        type: 1,
+        itemNo: "621.005",
+        qty: 1,
+        unitPrice: 30000,
+        lineDiscountAmount: 0,
+      },
+      {
+        documentNo: "CBD123",
+        lineNo: 1000,
+        type: 2,
+        itemNo: "AN10R200MT",
+        qty: 1,
+        unitPrice: 1500000,
+        lineDiscountAmount: 0,
+      },
+    ],
+  });
+  assert.match(xml, /<SalesOrderAutoPostingShipByType xmlns="urn:microsoft-dynamics-schemas\/codeunit\/WSNav">/);
+  assert.match(xml, new RegExp(NAV_XMLPORTS.salesHeaderByType));
+  assert.match(xml, /<Type>1<\/Type>/);
+  assert.match(xml, /<Type>2<\/Type>/);
+  assert.match(xml, /<LineNo>1<\/LineNo>/);
+  assert.match(xml, /<LineNo>1000<\/LineNo>/);
+  assert.doesNotMatch(xml, /x50032/);
 });
 
 test("GetSalesShipmentLines memakai cod_DocNumber dan x50031", () => {

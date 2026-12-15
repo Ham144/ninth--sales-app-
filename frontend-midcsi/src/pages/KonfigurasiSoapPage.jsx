@@ -102,6 +102,16 @@ const FALLBACK_CATALOG = [
     tester: "get",
   },
   {
+    id: "SOAP_SHIP_BY_TYPE",
+    title: "Ship sales order by type",
+    description:
+      "SalesOrderAutoPostingShipByType — x50038, baris punya Type. LineNo dari caller.",
+    navOp: "SalesOrderAutoPostingShipByType",
+    credentialKey: "SOAP_WSNAV_JE",
+    writes: true,
+    tester: "post",
+  },
+  {
     id: "SOAP_CASH_RCPT",
     title: "Jurnal kas masuk",
     description: "CreateCashRcptJournal — pelunasan SI. Tester hanya GET.",
@@ -273,13 +283,19 @@ function ProbeFields({ serviceId, credentialKey, probeParams, setProbeParams }) 
       </div>
     );
   }
-  if (serviceId === "SOAP_SHIP" || serviceId === "SOAP_CASH_RCPT") {
+  if (
+    serviceId === "SOAP_SHIP" ||
+    serviceId === "SOAP_SHIP_BY_TYPE" ||
+    serviceId === "SOAP_CASH_RCPT"
+  ) {
     const key =
-      serviceId === "SOAP_SHIP"
-        ? credentialKey === "SOAP_WSNAV_BEZTRO"
-          ? "shipBeztroJson"
-          : "shipJson"
-        : "cashJson";
+      serviceId === "SOAP_SHIP_BY_TYPE"
+        ? "shipByTypeBeztroJson"
+        : serviceId === "SOAP_SHIP"
+          ? credentialKey === "SOAP_WSNAV_BEZTRO"
+            ? "shipBeztroJson"
+            : "shipJson"
+          : "cashJson";
     return (
       <div className="field">
         <label>
@@ -456,6 +472,49 @@ export default function KonfigurasiSoapPage() {
       null,
       2,
     ),
+    shipByTypeBeztroJson: JSON.stringify(
+      {
+        documentNo: "CBD123",
+        sellToCustNo: "100030",
+        noSeries: "SO-PLUIT",
+        kodeInvoice: "",
+        orderDate: "",
+        locationCode: "",
+        salespersonCode: "",
+        shiptToCode: "",
+        dim1: "",
+        customerPriceGrp: "",
+        sellToContact: "",
+        lines: [
+          {
+            documentNo: "CBD123",
+            lineNo: 1,
+            type: 1,
+            itemNo: "621.005",
+            qty: 1,
+            unitPrice: 30000.0,
+            lineDiscountAmount: 0.0,
+            promoCode: "",
+            uom: "",
+            catatan: "",
+          },
+          {
+            documentNo: "CBD123",
+            lineNo: 1000,
+            type: 2,
+            itemNo: "AN10R200MT",
+            qty: 1,
+            unitPrice: 1500000.0,
+            lineDiscountAmount: 0.0,
+            promoCode: "",
+            uom: "",
+            catatan: "",
+          },
+        ],
+      },
+      null,
+      2,
+    ),
     cashJson: JSON.stringify(
       {
         journalTemplateName: "CASH RCPT",
@@ -553,13 +612,15 @@ export default function KonfigurasiSoapPage() {
         docNo: probeParams.docNo,
         lineNo: probeParams.lineNo,
         payloadJson:
-          row.id === "SOAP_SHIP"
-            ? credKey === "SOAP_WSNAV_BEZTRO"
-              ? probeParams.shipBeztroJson
-              : probeParams.shipJson
-            : row.id === "SOAP_CASH_RCPT"
-              ? probeParams.cashJson
-              : undefined,
+          row.id === "SOAP_SHIP_BY_TYPE"
+            ? probeParams.shipByTypeBeztroJson
+            : row.id === "SOAP_SHIP"
+              ? credKey === "SOAP_WSNAV_BEZTRO"
+                ? probeParams.shipBeztroJson
+                : probeParams.shipJson
+              : row.id === "SOAP_CASH_RCPT"
+                ? probeParams.cashJson
+                : undefined,
       });
       setSoapProbe({ ...res, service: row.id });
       setMessage(res?.message || "SOAP menjawab");
