@@ -1,6 +1,5 @@
 /**
- * Proyeksi katalog yang aman untuk chatbot pengunjung B2C.
- * Harga B2B/channel dan angka stok per gudang tidak pernah ikut.
+ * Proyeksi katalog publik. Harga B2B/channel dan angka stok per gudang tidak pernah ikut.
  */
 
 export const PUBLIC_PRODUCT_FIELDS = [
@@ -111,9 +110,4 @@ export function availabilityFromProduct(doc) {
     detail: "coarse",
     note: "Ketersediaan kasar dari stok gudang. Angka persis dan harga tidak disertakan.",
   };
-}
-
-/** Dokumen howto publik. Technical dan dokumen tanpa visibility tetap internal. */
-export function publicKnowledgeFilter() {
-  return { visibility: "public" };
 }

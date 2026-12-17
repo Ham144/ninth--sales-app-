@@ -36,10 +36,6 @@ export default {
                   .replace(/;\s*Domain=[^;]+/gi, ""),
               );
             }
-            if (String(proxyRes.headers["content-type"] || "").includes("text/event-stream")) {
-              proxyRes.headers["cache-control"] = "no-cache, no-transform";
-              proxyRes.headers["x-accel-buffering"] = "no";
-            }
           });
         },
       },

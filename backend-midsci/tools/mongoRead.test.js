@@ -10,9 +10,9 @@ import {
 } from "./mongoRead.js";
 import { executeTool, MIDCSI_TOOLS } from "./tools.js";
 
-test("hub_data_query Level B terdaftar", () => {
-  const tool = MIDCSI_TOOLS.find((item) => item.name === "hub_data_query");
-  assert.equal(tool?.internal, "hub_data_query");
+test("midcsi_data_query Level B terdaftar", () => {
+  const tool = MIDCSI_TOOLS.find((item) => item.name === "midcsi_data_query");
+  assert.equal(tool?.internal, "midcsi_data_query");
   assert.deepEqual(tool.parameters.properties.mode.enum, ["find", "aggregate", "lines"]);
   assert.equal(tool.parameters.properties.filters.items.properties.op.enum.includes("between"), true);
   assert.equal(tool.parameters.properties.metrics.items.properties.op.enum.includes("avg"), true);
@@ -115,8 +115,8 @@ test("runMongoRead menolak koleksi dan kunci berbahaya", async () => {
   assert.match(bad.error, /berbahaya|ditolak/);
 });
 
-test("executeTool hub_data_query memanggil executor read-only", async () => {
-  const tool = MIDCSI_TOOLS.find((item) => item.name === "hub_data_query");
+test("executeTool midcsi_data_query memanggil executor read-only", async () => {
+  const tool = MIDCSI_TOOLS.find((item) => item.name === "midcsi_data_query");
   const result = await executeTool({
     tool,
     args: {
@@ -127,7 +127,7 @@ test("executeTool hub_data_query memanggil executor read-only", async () => {
       limit: 5,
     },
     executors: {
-      hub_data_query: async (args) => ({
+      midcsi_data_query: async (args) => ({
         collection: args.collection,
         mode: args.mode,
         returned: 1,

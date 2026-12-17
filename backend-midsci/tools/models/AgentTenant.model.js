@@ -19,57 +19,38 @@ const toolSchema = new mongoose.Schema(
   { _id: false },
 );
 
+/** Konfigurasi runtime tool HTTP MIDCSI. Prompt, LLM, dan sesi staf milik NexusCore. */
 const agentTenantSchema = new mongoose.Schema(
   {
     slug: { type: String, required: true, unique: true },
-    name: { type: String, required: true },
+    name: { type: String, default: "MIDCSI tools" },
     status: { type: String, enum: ["active", "revoked"], default: "active" },
     audience: { type: String, enum: ["internal", "public"], default: "internal" },
-    dataSensitivity: { type: String, enum: ["public", "sensitive"], default: "public" },
-    allowedOrigins: { type: [String], default: [] },
-    systemPrompt: { type: String, default: "" },
-    llm: {
-      baseUrl: { type: String, default: "" },
-      apiKey: { type: String, default: "" },
-      model: { type: String, default: "" },
-      fallbackModel: { type: String, default: "" },
-    },
-    llmModes: {
-      precise: {
-        baseUrl: { type: String, default: "" },
-        apiKey: { type: String, default: "" },
-        model: { type: String, default: "" },
-        fallbackModel: { type: String, default: "" },
-      },
-    },
+    tools: { type: [toolSchema], default: undefined },
     upstream: {
       baseUrl: { type: String, default: "" },
       apiKey: { type: String, default: "" },
     },
-    tools: { type: [toolSchema], default: undefined },
-    dailyTokenBudget: { type: Number, default: 200000 },
-    rateLimit: {
-      perIpPerMinute: { type: Number, default: 20 },
-      perVisitorPerMinute: { type: Number, default: 12 },
-      perTenantPerMinute: { type: Number, default: 120 },
-    },
-    memoryWindowSize: { type: Number, default: 12 },
-    maxToolIterations: { type: Number, default: 4 },
-    handoffWebhookUrl: { type: String, default: "" },
   },
   { timestamps: true },
 );
 
 export const MIDCSI_TENANT_DEFAULT = {
   slug: "midcsi",
-  name: "CSI Agent",
+  name: "MIDCSI tools",
   status: "active",
   audience: "internal",
-  dataSensitivity: "public",
-  allowedOrigins: [],
   tools: MIDCSI_TOOLS,
-  dailyTokenBudget: 300000,
 };
+
+export function toolRuntime(doc) {
+  return {
+    slug: doc?.slug || MIDCSI_TENANT_DEFAULT.slug,
+    audience: doc?.audience || "internal",
+    tools: Array.isArray(doc?.tools) ? doc.tools : MIDCSI_TOOLS,
+    upstream: doc?.upstream && typeof doc.upstream === "object" ? doc.upstream : undefined,
+  };
+}
 
 const AgentTenant = mongoose.model("AgentTenant", agentTenantSchema);
 export default AgentTenant;

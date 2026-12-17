@@ -5,7 +5,7 @@ const endpointsFiles = ["./index.js"];
 
 const doc = {
   info: {
-    title: "CSI Hub API",
+    title: "MIDCSI API",
     version: "1.0.0",
     description:
       "Server: Staging http://192.168.169.12:7047 dan Production https://s-bit2.muara.co.id/open. Klik Authorize → paste x-api-key (CSIOPEN_…).",

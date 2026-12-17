@@ -98,8 +98,8 @@ router.post("/smtp/test", async (req, res) => {
     const info = await transporter.sendMail({
       from: org.EMAIL_USER,
       to,
-      subject: `[CSI System Hub] Uji SMTP — ${org.organizationName || "org"}`,
-      text: `Ini email uji dari System Hub.\nWaktu: ${new Date().toISOString()}`,
+      subject: `[MIDCSI] Uji SMTP — ${org.organizationName || "org"}`,
+      text: `Ini email uji dari MIDCSI.\nWaktu: ${new Date().toISOString()}`,
     });
 
     return res.json({

@@ -17,11 +17,11 @@ const wsnavAuth = {
 export const openApi = {
   openapi: "3.0.3",
   info: {
-    title: "CSI Hub — API integrasi",
+    title: "MIDCSI — API integrasi",
     version: "1.0.0",
     description: [
-      "REST dan SOAP MIDCSI. Chat staf bukan milik Hub; NexusCore yang punya pintu chat.",
-      "Staging http://192.168.169.12:7047 · Production https://s-bit2.muara.co.id/open. Authorize: paste x-api-key.",
+      "REST dan SOAP MIDCSI. Chat staf, katalog aplikasi, dan Knowledge milik NexusCore.",
+      "Staging http://192.168.169.12:7047 · Production https://s-bit2.muara.co.id/open. Authorize: paste x-api-key, lalu klik Authorize di dialog. Cari endpoint lewat path, method, summary, atau tag.",
     ].join(" "),
   },
   servers: [
@@ -154,18 +154,6 @@ export const openApi = {
         security: [{ apiKey: [] }],
         parameters: [],
         responses: { 200: { description: "data[].name" } },
-      },
-    },
-    "/api/v1/public/knowledge/search": {
-      get: {
-        tags: ["Katalog publik"],
-        summary: "Cari panduan publik",
-        security: [{ apiKey: [] }],
-        parameters: [
-          { name: "q", in: "query", required: true, schema: { type: "string", minLength: 2 } },
-          { name: "limit", in: "query", schema: { type: "integer", default: 5, maximum: 8 } },
-        ],
-        responses: { 200: { description: "cuplikan knowledge visibility=public" } },
       },
     },
     "/api/v1/wsnav": {
@@ -464,7 +452,7 @@ export function swaggerUiHtml(specUrl = "/api/openapi.json") {
 <head>
   <meta charset="utf-8"/>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
-  <title>CSI Hub API</title>
+  <title>MIDCSI API</title>
   <link rel="stylesheet" href="https://unpkg.com/swagger-ui-dist@5.17.14/swagger-ui.css"/>
   <style>
     :root { color-scheme: dark; }
@@ -648,12 +636,48 @@ export function swaggerUiHtml(specUrl = "/api/openapi.json") {
       color: #e2e8f0 !important;
     }
     .swagger-ui .wrapper { max-width: 1180px; }
-    .swagger-ui .filter .operation-filter-input,
-    .swagger-ui .filter-container .operation-filter-input {
-      background: #0b1220 !important;
-      border: 1px solid rgba(148,163,184,.35) !important;
-      color: #f1f5f9 !important;
+    .swagger-ui .filter-container { display: none !important; }
+    .midcsi-op-search {
+      max-width: 1180px;
+      margin: 0 auto;
+      padding: 0.85rem 1.25rem 0.25rem;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.65rem;
+    }
+    .midcsi-op-search label {
+      font-size: 0.78rem;
+      font-weight: 600;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      color: #94a3b8;
+    }
+    .midcsi-op-search input {
+      flex: 1 1 280px;
+      min-width: 220px;
+      background: #0b1220;
+      color: #f1f5f9;
+      border: 1px solid rgba(148,163,184,.35);
       border-radius: 8px;
+      padding: 0.55rem 0.75rem;
+      font: inherit;
+    }
+    .midcsi-op-search input:focus {
+      outline: 2px solid rgba(45,212,191,.45);
+      outline-offset: 1px;
+      border-color: #2dd4bf;
+    }
+    .midcsi-op-search-count {
+      font-size: 0.8rem;
+      color: #94a3b8;
+    }
+    .midcsi-op-search-empty {
+      display: none;
+      max-width: 1180px;
+      margin: 0 auto 1rem;
+      padding: 0 1.25rem;
+      color: #94a3b8;
     }
     .swagger-ui .copy-to-clipboard button { background: #1e293b !important; }
     .swagger-ui .arrow { fill: #cbd5e1 !important; }
@@ -663,6 +687,76 @@ export function swaggerUiHtml(specUrl = "/api/openapi.json") {
   <div id="swagger-ui"></div>
   <script src="https://unpkg.com/swagger-ui-dist@5.17.14/swagger-ui-bundle.js"></script>
   <script>
+    function opHaystack(opblock, tagText) {
+      return [
+        tagText,
+        opblock.id,
+        (opblock.querySelector(".opblock-summary-method") || {}).textContent,
+        (opblock.querySelector(".opblock-summary-path") || {}).textContent,
+        (opblock.querySelector(".opblock-summary-description") || {}).textContent,
+        (opblock.querySelector(".opblock-summary-operation-id") || {}).textContent,
+      ].join(" ").toLowerCase();
+    }
+
+    function applyOpSearch(query) {
+      const q = String(query || "").trim().toLowerCase();
+      let shown = 0;
+      let total = 0;
+      document.querySelectorAll(".opblock-tag-section").forEach((section) => {
+        const tagText = ((section.querySelector(".opblock-tag") || {}).textContent || "");
+        let visibleInTag = 0;
+        section.querySelectorAll(".opblock").forEach((opblock) => {
+          total += 1;
+          const match = !q || opHaystack(opblock, tagText).includes(q);
+          opblock.style.display = match ? "" : "none";
+          if (match) {
+            visibleInTag += 1;
+            shown += 1;
+          }
+        });
+        section.style.display = !q || visibleInTag ? "" : "none";
+        if (q && visibleInTag) {
+          const tagBtn = section.querySelector(".opblock-tag");
+          const expanded = tagBtn && tagBtn.getAttribute("aria-expanded") !== "false";
+          if (tagBtn && expanded === false) tagBtn.click();
+        }
+      });
+      const count = document.getElementById("midcsi-op-search-count");
+      const empty = document.getElementById("midcsi-op-search-empty");
+      if (count) count.textContent = q ? shown + " / " + total + " endpoint" : total + " endpoint";
+      if (empty) empty.style.display = q && shown === 0 ? "block" : "none";
+    }
+
+    function installOpSearch() {
+      if (document.getElementById("midcsi-op-search")) {
+        applyOpSearch(document.getElementById("midcsi-op-search").value);
+        return;
+      }
+      const wrap = document.createElement("div");
+      wrap.className = "midcsi-op-search";
+      wrap.innerHTML = '<label for="midcsi-op-search">Cari</label>'
+        + '<input id="midcsi-op-search" type="search" placeholder="path, method, summary, tag — contoh: ship-by-type" autocomplete="off" />'
+        + '<span id="midcsi-op-search-count" class="midcsi-op-search-count"></span>';
+      const empty = document.createElement("p");
+      empty.id = "midcsi-op-search-empty";
+      empty.className = "midcsi-op-search-empty";
+      empty.textContent = "Tidak ada endpoint yang cocok.";
+      const host = document.querySelector(".swagger-ui .information-container")
+        || document.querySelector(".swagger-ui");
+      if (!host || !host.parentNode) return;
+      host.parentNode.insertBefore(wrap, host.nextSibling);
+      host.parentNode.insertBefore(empty, wrap.nextSibling);
+      const input = document.getElementById("midcsi-op-search");
+      input.addEventListener("input", () => applyOpSearch(input.value));
+      document.addEventListener("keydown", (event) => {
+        if (event.key === "/" && document.activeElement !== input && !/^(INPUT|TEXTAREA)$/.test(document.activeElement.tagName)) {
+          event.preventDefault();
+          input.focus();
+        }
+      });
+      applyOpSearch("");
+    }
+
     window.ui = SwaggerUIBundle({
       url: ${src},
       dom_id: "#swagger-ui",
@@ -672,7 +766,10 @@ export function swaggerUiHtml(specUrl = "/api/openapi.json") {
       defaultModelsExpandDepth: -1,
       displayRequestDuration: true,
       tryItOutEnabled: true,
-      filter: true,
+      filter: false,
+      onComplete: function () {
+        installOpSearch();
+      },
     });
   </script>
 </body>

@@ -9,6 +9,7 @@ export default function IntegrasiApiDocs() {
             OpenAPI · Try it out
           </p>
           <p className="mt-0.5 text-sm text-slate-400">
+            Ketik path atau nama operasi di kotak <span className="font-semibold text-slate-100">Cari</span>.
             Klik <span className="font-semibold text-slate-100">Authorize</span>, paste{" "}
             <code className="rounded bg-white/10 px-1.5 py-0.5 font-mono text-[0.75rem] text-teal-200">
               x-api-key
@@ -17,7 +18,8 @@ export default function IntegrasiApiDocs() {
             <Link className="text-teal-300 underline decoration-teal-500/40 underline-offset-2 hover:text-teal-200" to="/integrasi">
               Daftar key
             </Link>
-            .
+            , lalu klik <span className="font-semibold text-slate-100">Authorize</span> di dalam dialog.
+            Gembok operasi harus tertutup sebelum Execute.
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -32,7 +34,7 @@ export default function IntegrasiApiDocs() {
           <a
             className="rounded-lg border border-white/10 bg-white/5 px-3 py-1.5 text-xs font-medium text-slate-200 transition hover:border-teal-500/40 hover:bg-teal-500/10 hover:text-white"
             href="/api/postman.json"
-            download="csi-hub.postman_collection.json"
+            download="midcsi.postman_collection.json"
           >
             Postman
           </a>

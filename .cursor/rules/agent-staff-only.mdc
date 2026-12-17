@@ -1,13 +1,16 @@
 ---
-description: CSI agent stays a staff tool and must not chat with B2B customers
+description: NexusCore is the staff center; MIDCSI is only a SOAP/REST/SO HTTP tool
 alwaysApply: true
 ---
 
-# Agent stays with staff
+# NexusCore center, MIDCSI tool
 
-Read `backend-midsci/tools/SCOPE.md` before adding Hub HTTP tools.
+Center of the world is NexusCore (`/home/ham/csi/NexusCore`). MIDCSI is one HTTP tool, same rank as invoice, s-bit, petty cash, antrian. If MIDCSI were removed, NexusCore still runs.
 
-- Chat, LLM, sesi, Knowledge staf: NexusCore, bukan Hub.
-- MIDCSI hanya SOAP/REST/SO dan `POST /api/v1/apps/midcsi/tools/:name`.
-- Draf sales order di chat NexusCore boleh. Staf menekan Kirim; API sales-order Hub yang menulis. Jangan POST NAV dari loop chat.
+Read `backend-midsci/tools/SCOPE.md` before adding MIDCSI HTTP tools.
+
+- Chat, LLM, sesi staf, katalog aplikasi, Daftar Ruang, Knowledge, RAG, `recommend_apps`, `search_knowledge`: NexusCore.
+- MIDCSI: SOAP/REST/SO, konsol developer `frontend-midcsi`, dan `POST /api/v1/apps/midcsi/tools/:name`.
+- Draf sales order di chat NexusCore. Staf menekan Kirim; API sales-order MIDCSI yang menulis. Jangan POST NAV dari loop chat.
+- Jangan taruh daftar aplikasi staf, UI chat, prompt, atau Qdrant di pohon MIDCSI. Contoh sisa yang wajib dibuang: `frontend-midcsi/src/data/projects.json`, `SalesOrderDraft`, `chatStore`, `renderReply`, `AgentTenant` dengan LLM/systemPrompt.
 - Jangan tambah shop login, WhatsApp, atau tool yang pesan ke pelanggan B2B.

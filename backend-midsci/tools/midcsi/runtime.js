@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { applyAllowlist } from "../allowlist.js";
-import { MIDCSI_TOOLS, REQUEST_HUMAN } from "./catalog.js";
+import { MIDCSI_TOOLS, PUBLIC_VISITOR_TOOLS, REQUEST_HUMAN } from "./catalog.js";
 import { internalExecutors } from "./executors.js";
 
 export function parseArgs(raw) {
@@ -15,8 +15,10 @@ export function parseArgs(raw) {
 }
 
 export function activeTools(tenant, customerId, allowlist) {
-  const configured = (Array.isArray(tenant?.tools) ? tenant.tools : MIDCSI_TOOLS).filter(
-    (tool) => tool.name !== "request_human",
+  const catalog = tenant?.audience === "public" ? PUBLIC_VISITOR_TOOLS : MIDCSI_TOOLS;
+  const known = new Set(catalog.map((tool) => tool.name));
+  const configured = (Array.isArray(tenant?.tools) ? tenant.tools : catalog).filter(
+    (tool) => tool.name !== "request_human" && known.has(tool.name),
   );
   const allowed = Array.isArray(allowlist) ? new Set(allowlist) : null;
   return [REQUEST_HUMAN, ...configured].filter((tool) => {

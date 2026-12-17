@@ -102,10 +102,10 @@ export function finalizeSalesOrdersResult(
   };
   if (!found) {
     base.message = searched
-      ? `Tidak ada sales order hub dengan nomor ${searched}.`
-      : "Tidak ada sales order hub yang cocok.";
+      ? `Tidak ada sales order MIDCSI dengan nomor ${searched}.`
+      : "Tidak ada sales order MIDCSI yang cocok.";
     base.note =
-      "Hub hanya berisi order yang pernah disimpan di sistem ini. Jangan menyimpulkan dokumen itu ada di NAV. Jangan menyamakan dengan invoice lama yang hanya berakhiran angka sama. Status NAV live hanya untuk return_value berbentuk SO/.";
+      "MIDCSI hanya berisi order yang pernah disimpan di sistem ini. Jangan menyimpulkan dokumen itu ada di NAV. Jangan menyamakan dengan invoice lama yang hanya berakhiran angka sama. Status NAV live hanya untuk return_value berbentuk SO/.";
   }
   if (!liveStatus) return base;
   if (nav) return { ...base, resolvedReturnValue: resolvedReturnValue || null, nav };

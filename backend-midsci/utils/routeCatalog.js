@@ -121,42 +121,39 @@ const BEZTRO_SHIP_EXAMPLE = {
   ],
 };
 
+const BEZTRO_INVENTORY_EXAMPLE = {
+  locationCode: "R_PRMT",
+  items: ["HD1172/99"],
+};
+
 const BEZTRO_SHIP_BY_TYPE_EXAMPLE = {
-  documentNo: "CBD123",
-  sellToCustNo: "100030",
-  noSeries: "SO-PLUIT",
-  kodeInvoice: "",
-  orderDate: "",
-  locationCode: "",
-  salespersonCode: "",
-  shiptToCode: "",
-  dim1: "",
-  customerPriceGrp: "",
-  sellToContact: "",
+  documentNo: "BZ-26-12-0000030",
+  kodeInvoice: "BZ-26-12-0000030",
+  sellToCustNo: "113285",
+  noSeries: "SO-MA",
+  locationCode: "R_PRMT",
+  salespersonCode: "APRIYANI",
+  orderDate: "2026-12-17",
   lines: [
     {
-      documentNo: "CBD123",
+      documentNo: "BZ-26-12-0000030",
       lineNo: 1,
-      type: 1,
-      itemNo: "621.005",
+      type: 2,
+      itemNo: "HD1172/99",
       qty: 1,
-      unitPrice: 30000.0,
-      lineDiscountAmount: 0.0,
-      promoCode: "",
-      uom: "",
-      catatan: "",
+      unitPrice: 344600,
+      lineDiscountAmount: 0,
+      uom: "PCS",
     },
     {
-      documentNo: "CBD123",
+      documentNo: "BZ-26-12-0000030",
       lineNo: 1000,
       type: 2,
-      itemNo: "AN10R200MT",
+      itemNo: "HD1172/99",
       qty: 1,
-      unitPrice: 1500000.0,
-      lineDiscountAmount: 0.0,
-      promoCode: "",
-      uom: "",
-      catatan: "",
+      unitPrice: 12000,
+      lineDiscountAmount: 0,
+      uom: "PCS",
     },
   ],
 };
@@ -230,6 +227,22 @@ export function openapiFromApp(app, { curated, autogen } = {}) {
                   },
                 }
               : {}),
+            ...(isBeztroWsnav &&
+            pathKey === "/api/v1/wsnav-beztro/inventory" &&
+            rawCuratedOp.requestBody?.content?.["application/json"]
+              ? {
+                  requestBody: {
+                    ...rawCuratedOp.requestBody,
+                    content: {
+                      ...rawCuratedOp.requestBody.content,
+                      "application/json": {
+                        ...rawCuratedOp.requestBody.content["application/json"],
+                        example: BEZTRO_INVENTORY_EXAMPLE,
+                      },
+                    },
+                  },
+                }
+              : {}),
           }
         : rawCuratedOp;
     const autoOp = autogen?.paths?.[pathKey]?.[methodLower];
@@ -279,11 +292,12 @@ export function openapiFromApp(app, { curated, autogen } = {}) {
   return {
     openapi: "3.0.3",
     info: {
-      title: "CSI Hub API",
+      title: "MIDCSI API",
       version: "1.0.0",
       description: [
         "Server: Staging http://192.168.169.12:7047 dan Production https://s-bit2.muara.co.id/open.",
-        "Klik Authorize → paste x-api-key (CSIOPEN_…) untuk langsung Try it out.",
+        "Klik Authorize → paste x-api-key (CSIOPEN_…) → klik Authorize lagi di dialog. Gembok operasi harus tertutup sebelum Execute.",
+        "Cari endpoint di kotak Cari: path, method, summary, atau tag.",
       ].join(" "),
     },
     servers:
@@ -311,7 +325,7 @@ export function openapiFromApp(app, { curated, autogen } = {}) {
   };
 }
 
-export function postmanFromApp(app, { name = "CSI Hub API", baseUrl = "{{baseUrl}}", curated } = {}) {
+export function postmanFromApp(app, { name = "MIDCSI API", baseUrl = "{{baseUrl}}", curated } = {}) {
   const groups = new Map();
   for (const row of listExpressRoutes(app)) {
     if (row.path === "/api/openapi.json" || row.path === "/api/docs" || row.path === "/api/postman.json") continue;

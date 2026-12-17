@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { PUBLIC_VISITOR_TOOLS, MIDCSI_TOOLS, REQUEST_HUMAN, activeTools, executeTool } from "../tools.js";
-import AgentTenant, { MIDCSI_TENANT_DEFAULT } from "../models/AgentTenant.model.js";
+import AgentTenant, { MIDCSI_TENANT_DEFAULT, toolRuntime } from "../models/AgentTenant.model.js";
 
 const MIDCSI_IDS = new Set(["midcsi", "midcsi-so"]);
 
@@ -16,8 +16,10 @@ export function createAppToolsRouter(deps = {}) {
   const router = Router();
   const execute = deps.execute || executeTool;
   const getTenant = deps.getTenant || (async () => {
-    const existing = await AgentTenant.findOne({ slug: "csi-agent" }).lean();
-    return existing || MIDCSI_TENANT_DEFAULT;
+    const existing =
+      (await AgentTenant.findOne({ slug: "csi-agent" }).lean()) ||
+      (await AgentTenant.findOne({ slug: "midcsi" }).lean());
+    return toolRuntime(existing || MIDCSI_TENANT_DEFAULT);
   });
 
   router.get("/:appId/tools", requireServiceKey, async (req, res) => {
@@ -37,7 +39,7 @@ export function createAppToolsRouter(deps = {}) {
     if (!MIDCSI_IDS.has(appId)) {
       return res.status(501).json({
         payload: {
-          error: "App belum mendaftarkan REST tool di Hub. petty-cash dilayani Nest, bukan path ini.",
+          error: "App belum mendaftarkan REST tool di MIDCSI. petty-cash dilayani Nest, bukan path ini.",
           appId,
         },
       });

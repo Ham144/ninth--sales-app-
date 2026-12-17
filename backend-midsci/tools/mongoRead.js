@@ -725,12 +725,12 @@ async function runPipeline(meta, collectionName, args) {
     data,
     note: built.withCustomer
       ? "Level B find + lookup customer. Bukan status NAV live dan bukan tulis."
-      : "Level B read-only Hub Mongo. Bukan status NAV live dan bukan tulis.",
+      : "Level B read-only Mongo MIDCSI. Bukan status NAV live dan bukan tulis.",
   };
 }
 
 /**
- * Allowlisted Hub Mongo read (Level B). Rejects unknown collections, $-fields, and writes.
+ * Allowlisted MIDCSI Mongo read (Level B). Rejects unknown collections, $-fields, and writes.
  */
 export async function runMongoRead(args = {}) {
   try {

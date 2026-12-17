@@ -3,9 +3,9 @@ import IntegrationKeyModel from "../models/IntegrationKey.model.js";
 import crypto from "crypto";
 import {
   parseOrigins,
-  publicChatToolNames,
+  publicRestToolNames,
   sanitizeEnabledTools,
-  staffChatToolNames,
+  staffRestToolNames,
 } from "../tools/connectionTools.js";
 import { MIDCSI_TOOLS, PUBLIC_VISITOR_TOOLS } from "../tools/tools.js";
 
@@ -33,8 +33,8 @@ router.get("/integration/catalog", async (req, res) => {
       data: {
         ...toolCatalog(),
         scopes: {
-          "public-catalog": publicChatToolNames(),
-          full: staffChatToolNames(),
+          "public-catalog": publicRestToolNames(),
+          full: staffRestToolNames(),
         },
       },
     });

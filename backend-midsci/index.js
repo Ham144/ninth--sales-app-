@@ -2,8 +2,6 @@ import express from "express";
 import "dotenv/config";
 import fs from "fs";
 import { connectDB } from "./utils/connectDB.js";
-import { seedHubKnowledgeIfEmpty } from "./utils/seedHubKnowledge.js";
-import { scheduleKnowledgeReindex } from "./utils/knowledgeIndex.js";
 import cors from "cors";
 import auhtRoutes from "./routes/auth.route.js";
 import authenticate from "./middlewares/authenticate.js";
@@ -31,7 +29,6 @@ import salesOrderNav from "./routes/SalesOrderNav.route.js";
 import inventoryRoutes from "./routes/inventory.route.js";
 import dimensionRoutes from "./routes/dimension.route.js";
 import wsnavRoutes, { createWsnavRouter } from "./routes/wsnav.route.js";
-import hubRoutes from "./routes/hub.route.js";
 import publicCatalogRoutes from "./routes/publicCatalog.route.js";
 import { createAppToolsRouter } from "./tools/routes/appTools.route.js";
 import { openApi as curatedOpenApi, swaggerUiHtml } from "./tools/openapi.js";
@@ -109,11 +106,7 @@ app.use(cookieParser());
 app.use("/uploads", express.static(path.join(process.cwd(), "uploads")));
 
 //database
-connectDB().then(() =>
-  seedHubKnowledgeIfEmpty()
-    .then(() => scheduleKnowledgeReindex())
-    .catch((error) => console.warn("[rag] seed/index gagal:", error.message)),
-);
+connectDB();
 
 //routes reusable (jangan dihapus)
 app.use("/api/auth", auhtRoutes);
@@ -153,7 +146,6 @@ app.use(
 );
 // Katalog read-only untuk integrasi REST. Harga B2B dan angka stok tidak ikut.
 app.use("/api/v1/public", publicCatalogKeyAuth, publicCatalogRoutes);
-app.use("/api/v1/hub", hubRoutes);
 app.use("/api/v1/apps", createAppToolsRouter({ limiter: createRedisLimiter(redisService) }));
 
 function loadAutogenOpenApi() {
@@ -170,16 +162,16 @@ app.get("/api/openapi.json", (_req, res) => {
   res.json(openapiFromApp(app, { curated: curatedOpenApi, autogen: loadAutogenOpenApi() }));
 });
 app.get("/api/postman.json", (_req, res) => {
-  res.json(postmanFromApp(app, { name: "CSI Hub API", curated: curatedOpenApi }));
+  res.json(postmanFromApp(app, { name: "MIDCSI API", curated: curatedOpenApi }));
 });
 app.get("/api/docs", (_req, res) => {
   res.type("html").send(swaggerUiHtml("/api/openapi.json"));
 });
 
 /**
- * Serve System Hub SPA from ./public (vite build outDir).
+ * Serve MIDCSI developer console from ./public (vite build outDir).
  * No nginx required: API + static on the same PORT.
- * Build: `cd frontend && pnpm build` → backend/public
+ * Build: `cd frontend-midcsi && pnpm build` → backend-midsci/public
  */
 const publicDir = path.join(process.cwd(), "public");
 const hubIndex = path.join(publicDir, "index.html");
@@ -191,10 +183,10 @@ if (fs.existsSync(hubIndex)) {
     }
     return res.sendFile(hubIndex);
   });
-  console.log("System Hub static UI: enabled (backend/public)");
+  console.log("MIDCSI console static UI: enabled (backend/public)");
 } else {
   console.log(
-    "System Hub static UI: skipped (run `cd frontend && pnpm build` first)",
+    "MIDCSI console static UI: skipped (run `cd frontend-midcsi && pnpm build` first)",
   );
 }
 

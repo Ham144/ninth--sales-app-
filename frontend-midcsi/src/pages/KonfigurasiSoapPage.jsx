@@ -290,7 +290,9 @@ function ProbeFields({ serviceId, credentialKey, probeParams, setProbeParams }) 
   ) {
     const key =
       serviceId === "SOAP_SHIP_BY_TYPE"
-        ? "shipByTypeBeztroJson"
+        ? credentialKey === "SOAP_WSNAV_BEZTRO"
+          ? "shipByTypeBeztroJson"
+          : "shipByTypeJson"
         : serviceId === "SOAP_SHIP"
           ? credentialKey === "SOAP_WSNAV_BEZTRO"
             ? "shipBeztroJson"
@@ -472,7 +474,7 @@ export default function KonfigurasiSoapPage() {
       null,
       2,
     ),
-    shipByTypeBeztroJson: JSON.stringify(
+    shipByTypeJson: JSON.stringify(
       {
         documentNo: "CBD123",
         sellToCustNo: "100030",
@@ -492,8 +494,8 @@ export default function KonfigurasiSoapPage() {
             type: 1,
             itemNo: "621.005",
             qty: 1,
-            unitPrice: 30000.0,
-            lineDiscountAmount: 0.0,
+            unitPrice: 30000,
+            lineDiscountAmount: 0,
             promoCode: "",
             uom: "",
             catatan: "",
@@ -504,11 +506,46 @@ export default function KonfigurasiSoapPage() {
             type: 2,
             itemNo: "AN10R200MT",
             qty: 1,
-            unitPrice: 1500000.0,
-            lineDiscountAmount: 0.0,
+            unitPrice: 1500000,
+            lineDiscountAmount: 0,
             promoCode: "",
             uom: "",
             catatan: "",
+          },
+        ],
+      },
+      null,
+      2,
+    ),
+    shipByTypeBeztroJson: JSON.stringify(
+      {
+        documentNo: "BZ-26-12-0000030",
+        kodeInvoice: "BZ-26-12-0000030",
+        sellToCustNo: "113285",
+        noSeries: "SO-MA",
+        locationCode: "R_PRMT",
+        salespersonCode: "APRIYANI",
+        orderDate: "2026-12-17",
+        lines: [
+          {
+            documentNo: "BZ-26-12-0000030",
+            lineNo: 1,
+            type: 2,
+            itemNo: "HD1172/99",
+            qty: 1,
+            unitPrice: 344600,
+            lineDiscountAmount: 0,
+            uom: "PCS",
+          },
+          {
+            documentNo: "BZ-26-12-0000030",
+            lineNo: 1000,
+            type: 2,
+            itemNo: "HD1172/99",
+            qty: 1,
+            unitPrice: 12000,
+            lineDiscountAmount: 0,
+            uom: "PCS",
           },
         ],
       },
@@ -613,7 +650,9 @@ export default function KonfigurasiSoapPage() {
         lineNo: probeParams.lineNo,
         payloadJson:
           row.id === "SOAP_SHIP_BY_TYPE"
-            ? probeParams.shipByTypeBeztroJson
+            ? credKey === "SOAP_WSNAV_BEZTRO"
+              ? probeParams.shipByTypeBeztroJson
+              : probeParams.shipByTypeJson
             : row.id === "SOAP_SHIP"
               ? credKey === "SOAP_WSNAV_BEZTRO"
                 ? probeParams.shipBeztroJson

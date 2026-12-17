@@ -2,7 +2,6 @@ import { Router } from "express";
 import Product from "../models/product.model.js";
 import Location from "../models/Location.model.js";
 import escapeRegex from "../utils/excapeRegexInject.js";
-import { retrieveKnowledge } from "../utils/knowledgeIndex.js";
 import {
   normalizeProductOrganization,
   productOrganizationQuery,
@@ -10,7 +9,6 @@ import {
 import {
   PUBLIC_PRODUCT_FIELDS,
   availabilityFromProduct,
-  publicKnowledgeFilter,
   toPublicProduct,
 } from "../utils/publicCatalog.js";
 
@@ -129,35 +127,6 @@ router.get("/locations", async (_req, res) => {
       data: rows.map((row) => ({ name: row.name })),
       observedAt: new Date().toISOString(),
       note: "Nama titik yang menerima kunjungan langsung. Bukan angka stok.",
-    });
-  } catch (error) {
-    console.error(error);
-    return res.status(500).json({ message: "Internal server error" });
-  }
-});
-
-router.get("/knowledge/search", async (req, res) => {
-  const q = String(req.query.q || "").trim();
-  const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 5, 1), 8);
-  if (q.length < 2) return res.status(400).json({ message: "q minimal 2 karakter" });
-
-  try {
-    const result = await retrieveKnowledge({
-      q,
-      top_k: limit,
-      visibility: publicKnowledgeFilter().visibility,
-    });
-    return res.json({
-      query: q,
-      mode: result.mode,
-      observedAt: new Date().toISOString(),
-      data: result.data.map((doc) => ({
-        slug: doc.slug,
-        title: doc.title,
-        visibility: doc.visibility,
-        text: String(doc.text || "").slice(0, 1200),
-        score: doc.score,
-      })),
     });
   } catch (error) {
     console.error(error);

@@ -1,15 +1,18 @@
 import { MIDCSI_TOOLS, PUBLIC_VISITOR_TOOLS } from "./tools.js";
 
-export function publicChatToolNames() {
+export function publicRestToolNames() {
   return PUBLIC_VISITOR_TOOLS.map((tool) => tool.name);
 }
 
-export function staffChatToolNames() {
+export function staffRestToolNames() {
   return MIDCSI_TOOLS.map((tool) => tool.name);
 }
 
+export const publicChatToolNames = publicRestToolNames;
+export const staffChatToolNames = staffRestToolNames;
+
 export function catalogForScope(scope) {
-  return scope === "public-catalog" ? publicChatToolNames() : staffChatToolNames();
+  return scope === "public-catalog" ? publicRestToolNames() : staffRestToolNames();
 }
 
 export function sanitizeEnabledTools(scope, names) {
@@ -29,15 +32,18 @@ export function parseOrigins(value) {
     .filter(Boolean);
 }
 
-/** Tool defs for a third-party chat key. Hub staff JWT does not use this. */
+/** Allowlist tool untuk REST key CSIOPEN_. JWT staf konsol tidak memakai ini. */
 export function toolsForKey(key, tenant) {
   const scope = key?.scope === "public-catalog" ? "public-catalog" : "full";
   const selected = sanitizeEnabledTools(scope, key?.enabledTools);
   if (scope === "public-catalog") {
-    const names = new Set(selected.length ? selected : publicChatToolNames());
+    const names = new Set(selected.length ? selected : publicRestToolNames());
     return PUBLIC_VISITOR_TOOLS.filter((tool) => names.has(tool.name)).map((tool) => ({ ...tool, enabled: true }));
   }
   if (!selected.length) return [];
+  const known = new Map(MIDCSI_TOOLS.map((tool) => [tool.name, tool]));
   const catalog = Array.isArray(tenant?.tools) ? tenant.tools : MIDCSI_TOOLS;
-  return catalog.filter((tool) => selected.includes(tool.name) && tool.enabled !== false);
+  return catalog
+    .filter((tool) => known.has(tool.name) && selected.includes(tool.name) && tool.enabled !== false)
+    .map((tool) => ({ ...known.get(tool.name), ...tool, name: tool.name }));
 }

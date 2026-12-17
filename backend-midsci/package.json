@@ -4,11 +4,7 @@
   "main": "index.js",
   "type": "module",
   "scripts": {
-    "test": "node --test utils/publicCatalog.test.js utils/knowledgeIndex.test.js utils/qdrantStore.test.js utils/pdfDraft.test.js utils/documentDraft.test.js utils/navError.test.js utils/salesOrderRequestor.test.js utils/routeCatalog.test.js utils/resolveRequestOrg.test.js utils/itemDimension.test.js utils/navSoapXml.test.js utils/soapCatalog.test.js utils/wsnavClient.test.js tools/productQuery.test.js tools/customerQuery.test.js tools/appTools.test.js middlewares/authenticate.test.js",
-    "eval:rag": "bash -lc 'cd ../python/rag_eval && . .venv/bin/activate && rag-eval eval --k 5'",
-    "rag:index": "node utils/knowledgeIndex.js",
-    "qdrant": "bash ../scripts/start-qdrant.sh",
-    "ai-service": "bash -lc 'cd ../backend-nexuscore && . .venv/bin/activate && uvicorn app.main:app --host 127.0.0.1 --port 7080'",
+    "test": "node --test utils/publicCatalog.test.js utils/navError.test.js utils/salesOrderRequestor.test.js utils/routeCatalog.test.js utils/resolveRequestOrg.test.js utils/itemDimension.test.js utils/navSoapXml.test.js utils/soapCatalog.test.js utils/wsnavClient.test.js tools/productQuery.test.js tools/customerQuery.test.js tools/appTools.test.js tools/mongoRead.test.js middlewares/authenticate.test.js",
     "dev": "node tools/genSwagger.js && nodemon --ignore tools/swagger-autogen.json index.js",
     "start": "node index.js",
     "docs:gen": "node tools/genSwagger.js",
@@ -29,21 +25,16 @@
     "ioredis": "^5.8.2",
     "jsonwebtoken": "^9.0.2",
     "ldapjs-client": "^0.1.7",
-    "mammoth": "^1.13.0",
     "mongoose": "^8.9.3",
     "multer": "^1.4.5-lts.2",
     "node-cron": "^4.2.1",
     "nodemailer": "^7.0.5",
-    "pngjs": "^7.0.0",
     "qrcode": "^1.5.4",
     "speakeasy": "^2.0.0",
-    "unpdf": "^1.7.0",
-    "word-extractor": "^1.0.4",
     "xml2js": "^0.6.2"
   },
   "devDependencies": {
     "nodemon": "^3.1.9",
-    "pdf-lib": "^1.17.1",
     "swagger-autogen": "^2.23.7"
   },
   "packageManager": "pnpm@10.19.0+sha512.c9fc7236e92adf5c8af42fd5bf1612df99c2ceb62f27047032f4720b33f8eacdde311865e91c411f2774f618d82f320808ecb51718bfa82c060c4ba7c76a32b8"

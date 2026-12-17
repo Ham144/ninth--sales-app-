@@ -6,7 +6,6 @@ import {
   CUSTOMER_FILTER_FIELDS,
   CUSTOMER_SORT_FIELDS,
 } from "../customerQuery.js";
-import { TOP_K } from "../../utils/knowledgeIndex.js";
 
 const PRODUCT_FIELDS = [
   "No",
@@ -185,7 +184,7 @@ export const MIDCSI_TOOLS = [
   {
     name: "search_products",
     description:
-      "Satu mesin query produk (bukan Mongo mentah). searchKey = nama/nomor/barcode, bukan kalimat pertanyaan. no = lookup SKU. sortBy Web atau kode lokasi (PLUIT, MNG2) plus sortDir. filters allowlist. view stock untuk stok per gudang. scope search bukan seluruh katalog.",
+      "Stok, harga, dan daftar produk live NAV. Bukan midcsi_data_query dan bukan salinan Mongo. searchKey = nama, nomor, atau barcode, bukan kalimat. no = SKU. sortBy Web atau kode lokasi (PLUIT, MNG2) plus sortDir. view stock untuk stok per gudang.",
     kind: "internal",
     internal: "search_products",
     tier: "anonymous",
@@ -224,7 +223,7 @@ export const MIDCSI_TOOLS = [
   {
     name: "product_detail",
     description:
-      "Alias search_products untuk satu SKU (no). Mesin yang sama dengan productQuery. Lebih ketat daripada searchKey.",
+      "Detail satu SKU live NAV. Wajib no. Bukan midcsi_data_query.",
     kind: "internal",
     internal: "product_detail",
     tier: "anonymous",
@@ -243,7 +242,7 @@ export const MIDCSI_TOOLS = [
   {
     name: "stock_by_location",
     description:
-      "Bentuk stok per lokasi dari mesin productQuery. Wajib nomor item. MNG2 adalah Mangga Dua. Ranking stok antar-produk memakai search_products sortBy kode lokasi.",
+      "Stok per lokasi live NAV untuk satu nomor item. Wajib no. MNG2 adalah Mangga Dua. Bukan midcsi_data_query.",
     kind: "internal",
     internal: "stock_by_location",
     tier: "anonymous",
@@ -262,7 +261,7 @@ export const MIDCSI_TOOLS = [
   {
     name: "customer_lookup",
     description:
-      "Master customer toko NAV/Mongo: nomor, nama, atau kota. Bukan daftar email/NPWP dari Knowledge CSV. Kalau staf sebut alamat email, NPWP dari sheet, non-PKP, atau file Hub — pakai search_knowledge. Piutang faktur: overdue_lookup.",
+      "Master customer toko NAV: nomor, nama, atau kota. Email, NPWP, dan sheet Knowledge memakai search_knowledge, bukan tool ini. Customer faktur pajak, NIK 16 digit, dan email blast faktur: katalog TaxSync, bukan tool ini. Piutang: overdue_lookup. Bukan midcsi_data_query untuk data live.",
     kind: "internal",
     internal: "customer_lookup",
     tier: "anonymous",
@@ -314,7 +313,7 @@ export const MIDCSI_TOOLS = [
   {
     name: "sales_orders",
     description:
-      "Cari sales order hub dan status NAV live. query menerima DocumentNo seperti CSI-2026-00110, return_value seperti SO/SMD-25/08-00027, ExtDoc, nama atau nomor customer. Set liveStatus true untuk dokumen picking/DO/invoice NAV. SOAP ini tidak menyediakan field resi kurir.",
+      "Cari sales order MIDCSI dan status NAV live. query menerima DocumentNo seperti CSI-2026-00110, return_value seperti SO/SMD-25/08-00027, ExtDoc, nama atau nomor customer. Set liveStatus true untuk dokumen picking/DO/invoice NAV. SOAP ini tidak menyediakan field resi kurir.",
     kind: "internal",
     internal: "sales_orders",
     tier: "anonymous",
@@ -343,7 +342,7 @@ export const MIDCSI_TOOLS = [
   {
     name: "propose_sales_order",
     description:
-      "Siapkan draf sales order di chat. Pakai jika staf minta buatkan SO, orderkan barang, atau isi form SO. Cari customer dan item di dalam tool ini. Jangan dipakai untuk pertanyaan di mana aplikasi membuat SO; itu hub_apps. Tool ini tidak mengirim order ke NAV.",
+      "Siapkan draf sales order di chat. Pakai jika staf minta buatkan SO, orderkan barang, atau isi form SO. Cari customer dan item di dalam tool ini. Jangan dipakai untuk pertanyaan di mana aplikasi membuat SO; itu recommend_apps. Tool ini tidak mengirim order ke NAV.",
     kind: "internal",
     internal: "propose_sales_order",
     tier: "anonymous",
@@ -402,57 +401,11 @@ export const MIDCSI_TOOLS = [
     responseAllowlist: ["data", "name", "observedAt", "note"],
   },
   {
-    name: "hub_apps",
+    name: "midcsi_data_query",
     description:
-      "Rekomendasikan aplikasi internal dari katalog. Salin field title apa adanya. Satu pertanyaan bisa berisi beberapa kebutuhan (SO, petty cash, approval); kembalikan satu aplikasi per kebutuhan. Jangan untuk instruksi kerja/SOP/panduan — itu search_knowledge. Jangan dipakai untuk mengisi draf SO; itu propose_sales_order.",
+      "Baca salinan Mongo saja (bukan NAV live, bukan tulis, bukan petty-cash). Pakai untuk hitung, filter, atau agregat yang tidak punya tool khusus. Jangan untuk stok, harga, ketersediaan, atau lookup SKU — itu search_products, product_detail, atau stock_by_location. Jangan untuk SOP atau email/NPWP — itu search_knowledge. collection: products|customers|sales_orders|overdues|locations. mode find|aggregate|lines. filters op eq|ne|contains|gt|gte|lt|lte|in|between. includeCustomer untuk customerNo/customerName/customerCity. unwindLines atau mode lines untuk SalesLine. aggregate: groupBy + metrics count|sum|avg|min|max. Limit max 20 (lines max 40).",
     kind: "internal",
-    internal: "hub_apps",
-    tier: "anonymous",
-    enabled: true,
-    cacheTtlSeconds: 120,
-    parameters: {
-      type: "object",
-      properties: {
-        query: { type: "string", description: "Kebutuhan staf, nama aplikasi, fitur, atau topik update." },
-        role: { type: "string", description: "Role staf jika disebutkan, misalnya gudang, kasir, sales, atau IT." },
-        limit: { type: "number", description: "Jumlah rekomendasi aplikasi, 1 sampai 8." },
-      },
-    },
-    responseAllowlist: [
-      "data",
-      "query",
-      "role",
-      "apps",
-      "id",
-      "title",
-      "description",
-      "url",
-      "authRequired",
-      "capabilities",
-      "useCases",
-      "audiences",
-      "limitations",
-      "prerequisites",
-      "deepLinks",
-      "label",
-      "score",
-      "matchReason",
-      "iconUrl",
-      "guides",
-      "slug",
-      "summary",
-      "appId",
-      "returned",
-      "note",
-      "error",
-    ],
-  },
-  {
-    name: "hub_data_query",
-    description:
-      "Text-to-Mongo Level B (baca allowlist, bukan shell bebas). collection: products|customers|sales_orders|overdues|locations. mode find|aggregate|lines. filters op eq|ne|contains|gt|gte|lt|lte|in|between. includeCustomer true untuk lookup No/Name/City (filter customerNo/customerName/customerCity). unwindLines/mode lines untuk SalesLine (filter line.ItemNo, line.Qty, …). aggregate: groupBy + metrics count|sum|avg|min|max. Limit max 20 (lines max 40). Bukan NAV live, bukan tulis, bukan petty-cash. SKU/stok live/draf SO tetap tool khusus.",
-    kind: "internal",
-    internal: "hub_data_query",
+    internal: "midcsi_data_query",
     tier: "anonymous",
     enabled: true,
     cacheTtlSeconds: 30,
@@ -593,46 +546,6 @@ export const MIDCSI_TOOLS = [
       "min_Qty",
       "max_Qty",
       "observedAt",
-    ],
-  },
-  {
-    name: "search_knowledge",
-    top_k: TOP_K,
-    description:
-      "Cari Knowledge (SOP, instruksi kerja, panduan). Tanpa @id, cari semua ruang. Kalau beberapa ruang cocok, field ambiguous true — jangan gabung prosedur. Kalau staf menulis @id, isi appId itu saja. Bukan sales_orders atau stok live NAV. Bukan hub_apps.",
-    kind: "internal",
-    internal: "search_knowledge",
-    tier: "anonymous",
-    enabled: true,
-    cacheTtlSeconds: 120,
-    parameters: {
-      type: "object",
-      properties: {
-        q: { type: "string" },
-        appId: { type: "string", description: "Opsional. Id ruang/aplikasi jika staf menulis @id." },
-      },
-      required: ["q"],
-    },
-    responseAllowlist: [
-      "data",
-      "query",
-      "mode",
-      "note",
-      "observedAt",
-      "slug",
-      "title",
-      "text",
-      "score",
-      "visibility",
-      "error",
-      "appId",
-      "appTitle",
-      "images",
-      "alt",
-      "url",
-      "ambiguous",
-      "rooms",
-      "docs",
     ],
   },
 ];
